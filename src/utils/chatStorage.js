@@ -1,0 +1,1951 @@
+import {
+  prepareComparableText,
+  scorePreparedPair,
+} from '../engines/retrieval/chatbotEngine.js';
+import {
+  KNOWLEDGE_RECORD_LIMITS,
+  areQuestionsEquivalent,
+  createAbortError,
+  extractKeywords,
+  getRecordDisplayQuestion,
+  isValidReviewProposal,
+  isValidVersionRecord,
+  normalizeRecordKeywords,
+} from './textNormalization.js';
+
+export const CHAT_STORAGE_KEY = 'demi_atgt_chat_history_v1';
+export const CUSTOM_KNOWLEDGE_KEY = 'demi_atgt_custom_knowledge_v1';
+export const CUSTOM_KNOWLEDGE_BASE_KEY = 'demi_atgt_custom_knowledge_base_v1';
+
+const KNOWLEDGE_LIMITS = Object.freeze({
+  // IndexedDB is authoritative; these limits validate legacy JSON imports/backups.
+  // Keep them high enough to avoid silently rejecting large local knowledge stores.
+  maxFileEntries: KNOWLEDGE_RECORD_LIMITS.maxEntries,
+  maxCustomEntries: KNOWLEDGE_RECORD_LIMITS.maxEntries,
+  maxKeywordsPerEntry: KNOWLEDGE_RECORD_LIMITS.maxKeywordsPerEntry,
+  maxKeywordLength: KNOWLEDGE_RECORD_LIMITS.maxKeywordLength,
+  maxQuestionLength: KNOWLEDGE_RECORD_LIMITS.maxQuestionLength,
+  maxAnswerLength: KNOWLEDGE_RECORD_LIMITS.maxAnswerLength,
+});
+
+function resolveStorage(customStorage) {
+  if (customStorage) {
+    return customStorage;
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      return window.localStorage;
+    } catch (error) {
+      console.error('Không thể truy cập localStorage:', error);
+    }
+  }
+  return null;
+}
+
+function validateKnowledgeEntries(
+  entries,
+  maxEntries = KNOWLEDGE_LIMITS.maxFileEntries
+) {
+  if (!Array.isArray(entries) || entries.length > maxEntries) {
+    throw new Error(`Kho dữ liệu phải có tối đa ${maxEntries} mục.`);
+  }
+
+  const ids = new Set();
+  return entries.map((entry, index) => {
+    const id = typeof entry?.id === 'string' ? entry.id.trim() : '';
+    if (!entry || !id || id.length > 120 || ids.has(id)) {
+      throw new Error(`Mục dữ liệu ${index + 1} có mã không hợp lệ hoặc bị trùng.`);
+    }
+
+    if (
+      !Array.isArray(entry.keywords) ||
+      entry.keywords.length === 0 ||
+      entry.keywords.length > KNOWLEDGE_LIMITS.maxKeywordsPerEntry ||
+      entry.keywords.some(
+        (keyword) =>
+          typeof keyword !== 'string' ||
+          !keyword.trim() ||
+          keyword.length > KNOWLEDGE_LIMITS.maxKeywordLength
+      )
+    ) {
+      throw new Error(
+        `Mục "${id}" cần từ khóa hợp lệ (tối đa ${KNOWLEDGE_LIMITS.maxKeywordsPerEntry}).`
+      );
+    }
+
+    if (
+      typeof entry.answer !== 'string' ||
+      !entry.answer.trim() ||
+      entry.answer.length > KNOWLEDGE_LIMITS.maxAnswerLength
+    ) {
+      throw new Error(
+        `Mục "${id}" cần câu trả lời tối đa ${KNOWLEDGE_LIMITS.maxAnswerLength} ký tự.`
+      );
+    }
+
+    ids.add(id);
+    return { ...entry };
+  });
+}
+
+function validateNamedEntries(entries, requiredFields, collectionName) {
+  const ids = new Set();
+  for (const [index, entry] of entries.entries()) {
+    if (
+      !entry ||
+      typeof entry !== 'object' ||
+      requiredFields.some(
+        (field) =>
+          typeof entry[field] !== 'string' || !entry[field].trim()
+      )
+    ) {
+      throw new Error(
+        `${collectionName} mục ${index + 1} không đúng cấu trúc.`
+      );
+    }
+
+    if (ids.has(entry.id)) {
+      throw new Error(`${collectionName} có mã bị trùng: "${entry.id}".`);
+    }
+    ids.add(entry.id);
+  }
+}
+
+export function loadCustomKnowledge(customStorage, baseSignature) {
+  const storage = resolveStorage(customStorage);
+  if (!storage) return [];
+
+  try {
+    const raw = storage.getItem(CUSTOM_KNOWLEDGE_KEY);
+    const entries = raw
+      ? validateKnowledgeEntries(
+          JSON.parse(raw),
+          KNOWLEDGE_LIMITS.maxCustomEntries
+        )
+      : [];
+
+    if (
+      baseSignature !== undefined &&
+      storage.getItem(CUSTOM_KNOWLEDGE_BASE_KEY) !== baseSignature
+    ) {
+      // A changed bundled dataset is not permission to discard user overrides.
+      // Keep the imported records and only advance the base signature.
+      storage.setItem(CUSTOM_KNOWLEDGE_BASE_KEY, baseSignature);
+    }
+
+    return entries;
+  } catch (error) {
+    console.error('Không thể tải dữ liệu học cục bộ:', error);
+    return [];
+  }
+}
+
+export function saveCustomKnowledge(entries, customStorage, baseSignature) {
+  const storage = resolveStorage(customStorage);
+  if (!storage || !canReplaceStoredValue(
+    storage,
+    CUSTOM_KNOWLEDGE_KEY,
+    (value) => validateKnowledgeEntries(value, KNOWLEDGE_LIMITS.maxCustomEntries),
+  )) return false;
+
+  let validated;
+  try {
+    validated = validateKnowledgeEntries(
+      entries,
+      KNOWLEDGE_LIMITS.maxCustomEntries
+    );
+  } catch {
+    return false;
+  }
+
+  let previousKnowledge;
+  let previousSignature;
+  try {
+    previousKnowledge = storage.getItem(CUSTOM_KNOWLEDGE_KEY);
+    previousSignature = storage.getItem(CUSTOM_KNOWLEDGE_BASE_KEY);
+  } catch {
+    return false;
+  }
+
+  const writes = new Map([[CUSTOM_KNOWLEDGE_KEY, JSON.stringify(validated)]]);
+  if (baseSignature !== undefined && previousSignature !== baseSignature) {
+    writes.set(CUSTOM_KNOWLEDGE_BASE_KEY, baseSignature);
+  }
+  return writeStorageAtomically(storage, writes, {
+    previous: new Map([
+      [CUSTOM_KNOWLEDGE_KEY, previousKnowledge],
+      [CUSTOM_KNOWLEDGE_BASE_KEY, previousSignature],
+    ]),
+    onError: (error) => console.error('Không thể lưu dữ liệu học cục bộ:', error),
+  });
+}
+
+export function parseKnowledgeFile(jsonText) {
+  let parsed;
+  try {
+    parsed = JSON.parse(jsonText);
+  } catch {
+    throw new Error('Tệp không phải JSON hợp lệ.');
+  }
+
+  const requiredKeys = ['suggestedQuestions', 'legalSources', 'qaData'];
+  if (
+    !parsed ||
+    typeof parsed !== 'object' ||
+    Array.isArray(parsed) ||
+    !requiredKeys.every((key) =>
+      Object.prototype.hasOwnProperty.call(parsed, key)
+    ) ||
+    !Array.isArray(parsed.suggestedQuestions) ||
+    !Array.isArray(parsed.legalSources) ||
+    !Array.isArray(parsed.qaData)
+  ) {
+    throw new Error(
+      'Tệp cần có cùng cấu trúc với demi-knowledge.json.'
+    );
+  }
+
+  validateNamedEntries(
+    parsed.suggestedQuestions,
+    ['id', 'topic', 'question'],
+    'Câu hỏi gợi ý'
+  );
+  validateNamedEntries(
+    parsed.legalSources,
+    ['id', 'title', 'url', 'effectiveDate'],
+    'Nguồn pháp lý'
+  );
+
+  for (const [index, source] of parsed.legalSources.entries()) {
+    if (!/^https?:\/\//i.test(source.url)) {
+      throw new Error(`Nguồn pháp lý mục ${index + 1} cần URL HTTP(S) hợp lệ.`);
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(source.effectiveDate) ||
+      Number.isNaN(Date.parse(source.effectiveDate))) {
+      throw new Error(`Nguồn pháp lý mục ${index + 1} có ngày hiệu lực không hợp lệ.`);
+    }
+  }
+
+  return {
+    ...parsed,
+    qaData: validateKnowledgeEntries(parsed.qaData),
+  };
+}
+
+export function parseKnowledgeImport(jsonText) {
+  return parseKnowledgeFile(jsonText).qaData;
+}
+
+export function mergeKnowledgeEntries(currentEntries, incomingEntries) {
+  const merged = new Map(
+    validateKnowledgeEntries(currentEntries).map((entry) => [entry.id, entry])
+  );
+
+  for (const entry of validateKnowledgeEntries(incomingEntries)) {
+    const existing = merged.get(entry.id);
+    merged.set(entry.id, existing ? { ...existing, ...entry } : entry);
+  }
+
+  return [...merged.values()];
+}
+
+export function getKnowledgeOverrides(baseEntries, importedEntries) {
+  const baseById = new Map(
+    validateKnowledgeEntries(baseEntries).map((entry) => [entry.id, entry])
+  );
+
+  return validateKnowledgeEntries(importedEntries).filter((entry) => {
+    const baseEntry = baseById.get(entry.id);
+    return (
+      !baseEntry ||
+      baseEntry.answer !== entry.answer ||
+      JSON.stringify(baseEntry.keywords) !== JSON.stringify(entry.keywords)
+    );
+  });
+}
+
+export function createKnowledgeExport(baseData, customEntries) {
+  if (!baseData || !Array.isArray(baseData.qaData)) {
+    throw new Error('Dữ liệu gốc không có cấu trúc demi-knowledge.json.');
+  }
+
+  return {
+    ...baseData,
+    qaData: mergeKnowledgeEntries(baseData.qaData, customEntries),
+  };
+}
+
+function isValidChatMessage(item) {
+  return Boolean(
+    item &&
+    typeof item.id === 'string' &&
+    (item.sender === 'user' || item.sender === 'bot') &&
+    typeof item.text === 'string'
+  );
+}
+
+function sanitizeStoredCitations(citations) {
+  if (!Array.isArray(citations)) return undefined;
+  const normalized = citations
+    .filter((item) => item && typeof item === 'object' && typeof item.question === 'string')
+    .slice(0, 5)
+    .map((item) => ({
+      ...(typeof item.id === 'string' && item.id ? { id: item.id } : {}),
+      question: item.question,
+      ...(typeof item.answer === 'string' ? { answer: item.answer.slice(0, 400) } : {}),
+      ...(typeof item.source === 'string' && item.source ? { source: item.source } : {}),
+      ...(typeof item.categoryId === 'string' && item.categoryId ? { categoryId: item.categoryId } : {}),
+      ...(Number.isFinite(item.score) ? { score: item.score } : {}),
+    }));
+  return normalized.length ? normalized : undefined;
+}
+
+function serializeChatMetadata(item) {
+  const citations = sanitizeStoredCitations(item.citations);
+  return {
+    ...(typeof item.unknownQuestion === 'string' ? { unknownQuestion: item.unknownQuestion } : {}),
+    ...(item.knowledgeOrigin === 'user_learning' ? { knowledgeOrigin: 'user_learning' } : {}),
+    ...(item.aiMode === 'llm' || item.aiMode === 'knowledge' ? { aiMode: item.aiMode } : {}),
+    ...(typeof item.knowledgeSource === 'string' && item.knowledgeSource
+      ? { knowledgeSource: item.knowledgeSource }
+      : {}),
+    ...(Number.isFinite(item.tokensPerSec) && item.tokensPerSec > 0
+      ? { tokensPerSec: item.tokensPerSec }
+      : {}),
+    ...(Number.isInteger(item.tokenCount) && item.tokenCount > 0
+      ? { tokenCount: item.tokenCount }
+      : {}),
+    ...(item.stopped ? { stopped: true } : {}),
+    ...(citations ? { citations } : {}),
+    ...(item.isError ? { isError: true } : {}),
+  };
+}
+
+/**
+ * Tải lịch sử tin nhắn đã lưu từ localStorage (chuẩn hóa trạng thái isStreaming về false).
+ */
+export function loadChatHistory(customStorage) {
+  const storage = resolveStorage(customStorage);
+  if (!storage) {
+    return [];
+  }
+
+  try {
+    const raw = storage.getItem(CHAT_STORAGE_KEY);
+    if (!raw) {
+      return [];
+    }
+
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+
+    return parsed
+      .filter(isValidChatMessage)
+      .map((item) => ({
+        id: item.id,
+        sender: item.sender,
+        text: item.text,
+        time: typeof item.time === 'string' ? item.time : '00:00',
+        ...serializeChatMetadata(item),
+        isStreaming: false,
+      }));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Lưu danh sách tin nhắn vào localStorage.
+ */
+export function saveChatHistory(messages, customStorage) {
+  const storage = resolveStorage(customStorage);
+  if (!storage || !Array.isArray(messages) ||
+    !canReplaceStoredValue(storage, CHAT_STORAGE_KEY, (value) =>
+      Array.isArray(value) && value.every(isValidChatMessage)
+    )) return false;
+
+  try {
+    const serializable = messages.map((msg) => ({
+      id: msg.id,
+      sender: msg.sender,
+      text: msg.text,
+      time: msg.time,
+      ...serializeChatMetadata(msg),
+    }));
+    storage.setItem(CHAT_STORAGE_KEY, JSON.stringify(serializable));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Xóa toàn bộ lịch sử trò chuyện khỏi localStorage.
+ */
+export function clearChatHistory(customStorage) {
+  const storage = resolveStorage(customStorage);
+  if (!storage) {
+    return false;
+  }
+
+  try {
+    storage.removeItem(CHAT_STORAGE_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const LEARNED_KEY = 'custom_learned';
+export const UNKNOWN_QUESTIONS_KEY = 'custom_unknown_questions';
+const LEARNING_HISTORY_KEY = 'custom_learning_history';
+export const LEARNING_SETTINGS_KEY = 'custom_learning_settings';
+const BACKUP_FORMAT = 'demi-backup';
+const BACKUP_SCHEMA_VERSION = 2;
+
+const BACKUP_STORAGE_KEYS = [
+  CHAT_STORAGE_KEY,
+  CUSTOM_KNOWLEDGE_KEY,
+  CUSTOM_KNOWLEDGE_BASE_KEY,
+  LEARNED_KEY,
+  UNKNOWN_QUESTIONS_KEY,
+  LEARNING_HISTORY_KEY,
+  LEARNING_SETTINGS_KEY,
+];
+
+const MAX_UNKNOWN_QUESTIONS = 1000;
+const MAX_LEARNING_HISTORY = 100;
+const MAX_RESTORABLE_SNAPSHOTS = 10;
+const MAX_LEARNED_ENTRIES = 1000000;
+const MAX_KNOWLEDGE_HISTORY_RECORDS = 1000000;
+
+function safeRead(storage, key, fallback) {
+  try { const raw = storage?.getItem(key); return raw ? JSON.parse(raw) : fallback; }
+  catch { return fallback; }
+}
+function safeWrite(storage, key, value) {
+  try { if (!storage) return false; storage.setItem(key, JSON.stringify(value)); return true; }
+  catch { return false; }
+}
+function rollbackStorageWrites(storage, previous) {
+  try {
+    previous?.forEach((value, key) => {
+      if (value === null) storage.removeItem(key);
+      else storage.setItem(key, value);
+    });
+  } catch {
+    // Best-effort rollback if storage remains unavailable.
+  }
+}
+function writeStorageAtomically(storage, writes, { previous, onError } = {}) {
+  try {
+    previous ??= new Map([...writes.keys()].map((key) => [key, storage.getItem(key)]));
+    writes.forEach((value, key) => {
+      if (value === null) storage.removeItem(key);
+      else storage.setItem(key, value);
+    });
+    return true;
+  } catch (error) {
+    rollbackStorageWrites(storage, previous);
+    onError?.(error);
+    return false;
+  }
+}
+function canReplaceStoredValue(storage, key, validator) {
+  try {
+    const raw = storage?.getItem(key);
+    if (raw === null || raw === undefined) return true;
+    return Boolean(validator(JSON.parse(raw)));
+  } catch {
+    return false;
+  }
+}
+function validateLearnedEntries(entries) {
+  if (!Array.isArray(entries) || entries.length > MAX_LEARNED_ENTRIES) return null;
+  const ids = new Set();
+
+  for (const item of entries) {
+    const invalidKeywords = item?.keywords !== undefined &&
+      (!Array.isArray(item.keywords) ||
+        item.keywords.length > KNOWLEDGE_LIMITS.maxKeywordsPerEntry ||
+        item.keywords.some((word) => typeof word !== 'string' || !word.trim()));
+
+    if (!item || typeof item !== 'object' ||
+      typeof item.id !== 'string' || !item.id.trim() || ids.has(item.id) ||
+      typeof item.question !== 'string' || !item.question.trim() || item.question.length > KNOWLEDGE_LIMITS.maxQuestionLength ||
+      typeof item.answer !== 'string' || !item.answer.trim() || item.answer.length > KNOWLEDGE_LIMITS.maxAnswerLength ||
+      (item.status !== undefined && item.status !== 'approved') ||
+      (item.source !== undefined && typeof item.source !== 'string') ||
+      (item.createdAt !== undefined && (typeof item.createdAt !== 'string' || Number.isNaN(Date.parse(item.createdAt)))) ||
+      (item.updatedAt !== undefined && (typeof item.updatedAt !== 'string' || Number.isNaN(Date.parse(item.updatedAt)))) ||
+      invalidKeywords) return null;
+
+    ids.add(item.id);
+  }
+
+  return entries.map((item) => ({
+    ...item,
+    keywords: Array.isArray(item.keywords)
+      ? [...new Set(item.keywords.map((word) => word.trim()))]
+      : [],
+  }));
+}
+
+function validateUnknownQuestions(items) {
+  if (!Array.isArray(items) || items.length > MAX_UNKNOWN_QUESTIONS) return null;
+  if (items.some((item) => !item || typeof item.question !== 'string' ||
+    !item.question.trim() || (item.createdAt !== undefined && typeof item.createdAt !== 'string'))) return null;
+  return items;
+}
+function validateLearningHistory(items) {
+  if (!Array.isArray(items) || items.length > MAX_LEARNING_HISTORY) return null;
+  if (items.some((item) => !item || typeof item !== 'object' || typeof item.action !== 'string')) return null;
+  return items;
+}
+export function loadLearnedKnowledge(customStorage) {
+  return validateLearnedEntries(safeRead(resolveStorage(customStorage), LEARNED_KEY, [])) || [];
+}
+export function saveLearnedKnowledge(entries, customStorage) {
+  const storage = resolveStorage(customStorage), valid = validateLearnedEntries(entries);
+  return Boolean(storage && valid &&
+    canReplaceStoredValue(storage, LEARNED_KEY, validateLearnedEntries) &&
+    safeWrite(storage, LEARNED_KEY, valid));
+}
+export function recordUnknownQuestion(question, customStorage) {
+  const storage = resolveStorage(customStorage);
+  if (!storage || typeof question !== 'string' || !question.trim() ||
+    !canReplaceStoredValue(storage, UNKNOWN_QUESTIONS_KEY, validateUnknownQuestions)) return false;
+  const items = validateUnknownQuestions(safeRead(storage, UNKNOWN_QUESTIONS_KEY, []));
+  if (!items) return false;
+  if (items.some((item) => areQuestionsEquivalent(item.question, question))) return true;
+  return safeWrite(storage, UNKNOWN_QUESTIONS_KEY, [
+    { question: question.trim(), createdAt: new Date().toISOString() }, ...items,
+  ].slice(0, MAX_UNKNOWN_QUESTIONS));
+}
+export function loadUnknownQuestions(customStorage) {
+  return validateUnknownQuestions(safeRead(resolveStorage(customStorage), UNKNOWN_QUESTIONS_KEY, [])) || [];
+}
+export function loadLearningHistory(customStorage) {
+  const value = safeRead(resolveStorage(customStorage), LEARNING_HISTORY_KEY, []);
+  return validateLearningHistory(value) || [];
+}
+export function recordLearningHistory(event, customStorage) {
+  const storage = resolveStorage(customStorage);
+  if (!storage || !event || typeof event.action !== 'string' ||
+    !canReplaceStoredValue(storage, LEARNING_HISTORY_KEY, validateLearningHistory)) return false;
+  const history = [
+    { ...event, at: new Date().toISOString() },
+    ...loadLearningHistory(storage),
+  ].slice(0, MAX_LEARNING_HISTORY);
+  let snapshotsKept = 0;
+  const boundedHistory = history.map((item) => {
+    if (!item.before) return item;
+    snapshotsKept += 1;
+    if (snapshotsKept <= MAX_RESTORABLE_SNAPSHOTS) return item;
+    const { before, ...withoutSnapshot } = item;
+    return withoutSnapshot;
+  });
+  return safeWrite(storage, LEARNING_HISTORY_KEY, boundedHistory);
+}
+
+export function deleteLearningHistoryEntry(index, customStorage) {
+  const storage = resolveStorage(customStorage);
+  const history = loadLearningHistory(storage);
+  if (!storage || !Number.isInteger(index) || index < 0 || index >= history.length ||
+    !canReplaceStoredValue(storage, LEARNING_HISTORY_KEY, validateLearningHistory)) return false;
+  history.splice(index, 1);
+  return safeWrite(storage, LEARNING_HISTORY_KEY, history);
+}
+
+export function clearLearningHistory(customStorage) {
+  const storage = resolveStorage(customStorage);
+  if (!storage || !canReplaceStoredValue(storage, LEARNING_HISTORY_KEY, validateLearningHistory)) return false;
+  return safeWrite(storage, LEARNING_HISTORY_KEY, []);
+}
+export function clearLearnedKnowledge(customStorage) {
+  const storage = resolveStorage(customStorage);
+  if (!storage) return false;
+  return writeStorageAtomically(storage, new Map([
+    [LEARNED_KEY, null],
+    [UNKNOWN_QUESTIONS_KEY, null],
+  ]));
+}
+export function loadLearningSettings(customStorage) {
+  const value = safeRead(resolveStorage(customStorage), LEARNING_SETTINGS_KEY, {});
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+export function saveLearningSettings(settings, customStorage) {
+  const storage = resolveStorage(customStorage);
+  const validExisting = (value) => value && typeof value === 'object' && !Array.isArray(value);
+  const validCount = settings?.learningCount === undefined ||
+    (Number.isSafeInteger(settings.learningCount) && settings.learningCount >= 0);
+  return Boolean(storage && settings && typeof settings === 'object' &&
+    !Array.isArray(settings) && validCount &&
+    canReplaceStoredValue(storage, LEARNING_SETTINGS_KEY, validExisting) &&
+    safeWrite(storage, LEARNING_SETTINGS_KEY, settings));
+}
+export function createLearningSnapshot(customStorage) {
+  const history = loadLearningHistory(customStorage).map(({ before, ...event }) => event);
+  return { learned: loadLearnedKnowledge(customStorage), unknown: loadUnknownQuestions(customStorage), history };
+}
+export function restoreLearningSnapshot(snapshot, customStorage) {
+  if (!snapshot || !validateLearnedEntries(snapshot.learned) ||
+    !validateUnknownQuestions(snapshot.unknown) || !validateLearningHistory(snapshot.history)) return false;
+  const storage = resolveStorage(customStorage);
+  if (!storage) return false;
+  const values = new Map([
+    [LEARNED_KEY, JSON.stringify(snapshot.learned)],
+    [UNKNOWN_QUESTIONS_KEY, JSON.stringify(snapshot.unknown)],
+    [LEARNING_HISTORY_KEY, JSON.stringify(snapshot.history)],
+  ]);
+  return writeStorageAtomically(storage, values);
+}
+
+function validateBackupPayload(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload) ||
+    payload.format !== BACKUP_FORMAT ||
+    ![1, BACKUP_SCHEMA_VERSION].includes(payload.schemaVersion)) {
+    throw new Error('Định dạng hoặc phiên bản backup Demi không được hỗ trợ.');
+  }
+  if (!payload.bundledKnowledge || typeof payload.bundledKnowledge !== 'object') {
+    throw new Error('Backup thiếu dữ liệu kiến thức gốc.');
+  }
+  const bundledKnowledge = parseKnowledgeFile(JSON.stringify(payload.bundledKnowledge));
+  if (!payload.storage || typeof payload.storage !== 'object' || Array.isArray(payload.storage)) {
+    throw new Error('Backup thiếu vùng dữ liệu cá nhân.');
+  }
+
+  const storage = {};
+  for (const key of BACKUP_STORAGE_KEYS) {
+    if (!Object.prototype.hasOwnProperty.call(payload.storage, key)) {
+      throw new Error(`Backup thiếu trường lưu trữ: ${key}.`);
+    }
+    const value = payload.storage[key];
+    if (value === null) {
+      storage[key] = null;
+      continue;
+    }
+    let valid;
+    switch (key) {
+      case CHAT_STORAGE_KEY:
+        valid = Array.isArray(value) && value.every(isValidChatMessage);
+        break;
+      case CUSTOM_KNOWLEDGE_KEY:
+        valid = Boolean(validateKnowledgeEntries(value, KNOWLEDGE_LIMITS.maxCustomEntries));
+        break;
+      case CUSTOM_KNOWLEDGE_BASE_KEY:
+        valid = typeof value === 'string';
+        break;
+      case LEARNED_KEY:
+        valid = Boolean(validateLearnedEntries(value));
+        break;
+      case UNKNOWN_QUESTIONS_KEY:
+        valid = Boolean(validateUnknownQuestions(value));
+        break;
+      case LEARNING_HISTORY_KEY:
+        valid = Boolean(validateLearningHistory(value));
+        break;
+      case LEARNING_SETTINGS_KEY:
+        valid = Boolean(value && typeof value === 'object' && !Array.isArray(value) &&
+          (value.learningCount === undefined ||
+            (Number.isSafeInteger(value.learningCount) && value.learningCount >= 0)));
+        break;
+      default:
+        valid = false;
+    }
+    if (!valid) throw new Error(`Dữ liệu backup không hợp lệ tại trường ${key}.`);
+    storage[key] = value;
+  }
+
+  const rawHistory = payload.knowledgeHistory ?? { versions: [], reviews: [] };
+  const validVersions = Array.isArray(rawHistory.versions) &&
+    rawHistory.versions.length <= MAX_KNOWLEDGE_HISTORY_RECORDS &&
+    rawHistory.versions.every(isValidVersionRecord);
+  const validReviews = Array.isArray(rawHistory.reviews) &&
+    rawHistory.reviews.length <= MAX_KNOWLEDGE_HISTORY_RECORDS &&
+    rawHistory.reviews.every(isValidReviewProposal);
+  if (!rawHistory || typeof rawHistory !== 'object' ||
+    !validVersions || !validReviews) {
+    throw new Error('Dữ liệu lịch sử kiến thức trong backup không hợp lệ.');
+  }
+
+  return {
+    format: BACKUP_FORMAT,
+    schemaVersion: BACKUP_SCHEMA_VERSION,
+    app: 'Demi',
+    exportedAt: typeof payload.exportedAt === 'string' ? payload.exportedAt : '',
+    bundledKnowledge,
+    storage,
+    knowledgeHistory: {
+      versions: rawHistory.versions,
+      reviews: rawHistory.reviews,
+    },
+  };
+}
+
+function sanitizeBaseNamedCollection(items, validator, isValidItem) {
+  if (!Array.isArray(items)) {
+    return { items: [], changed: true, dropped: 1 };
+  }
+  try {
+    validator(items);
+    return { items, changed: false, dropped: 0 };
+  } catch {
+    const validItems = [];
+    const seenIds = new Set();
+    let dropped = 0;
+    for (const item of items) {
+      if (!isValidItem(item, seenIds)) {
+        dropped += 1;
+        continue;
+      }
+      seenIds.add(item.id.trim());
+      validItems.push(item);
+    }
+    return { items: validItems, changed: dropped > 0, dropped };
+  }
+}
+
+function isValidBaseSuggestedQuestion(item, seenIds) {
+  return Boolean(
+    item &&
+    typeof item === 'object' &&
+    !Array.isArray(item) &&
+    typeof item.id === 'string' &&
+    item.id.trim() &&
+    !seenIds.has(item.id.trim()) &&
+    typeof item.topic === 'string' &&
+    item.topic.trim() &&
+    typeof item.question === 'string' &&
+    item.question.trim()
+  );
+}
+
+function isValidBaseLegalSource(item, seenIds) {
+  return Boolean(
+    item &&
+    typeof item === 'object' &&
+    !Array.isArray(item) &&
+    typeof item.id === 'string' &&
+    item.id.trim() &&
+    !seenIds.has(item.id.trim()) &&
+    typeof item.title === 'string' &&
+    item.title.trim() &&
+    typeof item.url === 'string' &&
+    /^https?:\/\//i.test(item.url) &&
+    typeof item.effectiveDate === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(item.effectiveDate) &&
+    !Number.isNaN(Date.parse(item.effectiveDate))
+  );
+}
+
+function sanitizeBaseQaArray(rawList, maxEntries) {
+  if (!Array.isArray(rawList)) {
+    return { entries: [], changed: true, dropped: 1, normalized: 0 };
+  }
+  try {
+    validateKnowledgeEntries(rawList, maxEntries);
+    return { entries: rawList, changed: false, dropped: 0, normalized: 0 };
+  } catch {
+    // Fall through to normalize salvageable items and drop corrupted records.
+  }
+  const collectWarnings = [];
+  const sanitized = normalizeBackupCustomEntries(rawList, collectWarnings);
+  const dropped = Math.max(0, rawList.length - sanitized.length);
+  const normalized = collectWarnings.some((msg) => msg.includes('chuẩn hóa')) ? sanitized.length : 0;
+  return {
+    entries: sanitized,
+    changed: true,
+    dropped,
+    normalized,
+  };
+}
+
+function sanitizeBaseKnowledgeContainer(parsed, warnings) {
+  if (Array.isArray(parsed)) {
+    const result = sanitizeBaseQaArray(parsed, KNOWLEDGE_LIMITS.maxFileEntries);
+    if (result.changed) {
+      if (result.dropped > 0) {
+        warnings.push(`đã lọc bỏ ${result.dropped} bản ghi lỗi trong ${CUSTOM_KNOWLEDGE_BASE_KEY}`);
+      } else {
+        warnings.push(`đã chuẩn hóa bản ghi cũ trong ${CUSTOM_KNOWLEDGE_BASE_KEY}`);
+      }
+      return { sanitized: result.entries, modified: true };
+    }
+    return { sanitized: parsed, modified: false };
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    return { sanitized: parsed, modified: false };
+  }
+
+  const hasQaData = Object.prototype.hasOwnProperty.call(parsed, 'qaData');
+  const hasSuggested = Object.prototype.hasOwnProperty.call(parsed, 'suggestedQuestions');
+  const hasLegalSources = Object.prototype.hasOwnProperty.call(parsed, 'legalSources');
+  if (!hasQaData && !hasSuggested && !hasLegalSources) {
+    return { sanitized: parsed, modified: false };
+  }
+
+  let modified = false;
+  let totalDropped = 0;
+  let totalNormalized = 0;
+  const next = { ...parsed };
+
+  if (hasQaData) {
+    const qaResult = sanitizeBaseQaArray(parsed.qaData, KNOWLEDGE_LIMITS.maxFileEntries);
+    if (qaResult.changed) {
+      next.qaData = qaResult.entries;
+      modified = true;
+      totalDropped += qaResult.dropped;
+      totalNormalized += qaResult.normalized;
+    }
+  }
+
+  if (hasSuggested) {
+    const suggestedResult = sanitizeBaseNamedCollection(
+      parsed.suggestedQuestions,
+      (list) => validateNamedEntries(list, ['id', 'topic', 'question'], 'Câu hỏi gợi ý'),
+      isValidBaseSuggestedQuestion
+    );
+    if (suggestedResult.changed) {
+      next.suggestedQuestions = suggestedResult.items;
+      modified = true;
+      totalDropped += suggestedResult.dropped;
+    }
+  }
+
+  if (hasLegalSources) {
+    const legalResult = sanitizeBaseNamedCollection(
+      parsed.legalSources,
+      (list) => {
+        validateNamedEntries(list, ['id', 'title', 'url', 'effectiveDate'], 'Nguồn pháp lý');
+        for (const [index, source] of list.entries()) {
+          if (!/^https?:\/\//i.test(source.url)) {
+            throw new Error(`Nguồn pháp lý mục ${index + 1} cần URL HTTP(S) hợp lệ.`);
+          }
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(source.effectiveDate) ||
+            Number.isNaN(Date.parse(source.effectiveDate))) {
+            throw new Error(`Nguồn pháp lý mục ${index + 1} có ngày hiệu lực không hợp lệ.`);
+          }
+        }
+      },
+      isValidBaseLegalSource
+    );
+    if (legalResult.changed) {
+      next.legalSources = legalResult.items;
+      modified = true;
+      totalDropped += legalResult.dropped;
+    }
+  }
+
+  if (modified) {
+    if (totalDropped > 0) {
+      warnings.push(`đã lọc bỏ ${totalDropped} bản ghi lỗi trong ${CUSTOM_KNOWLEDGE_BASE_KEY}`);
+    } else if (totalNormalized > 0) {
+      warnings.push(`đã chuẩn hóa bản ghi cũ trong ${CUSTOM_KNOWLEDGE_BASE_KEY}`);
+    } else {
+      warnings.push(`đã chuẩn hóa cấu trúc dữ liệu trong ${CUSTOM_KNOWLEDGE_BASE_KEY}`);
+    }
+    return { sanitized: next, modified: true };
+  }
+
+  return { sanitized: parsed, modified: false };
+}
+
+function readBackupStorageValue(target, key, storageOverrides, warnings) {
+  if (Object.prototype.hasOwnProperty.call(storageOverrides, key)) {
+    return storageOverrides[key];
+  }
+  let raw;
+  try {
+    raw = target.getItem(key);
+  } catch {
+    warnings.push(`không thể đọc trường ${key}`);
+    return null;
+  }
+  if (raw === null || raw === undefined) return null;
+
+  if (key === CUSTOM_KNOWLEDGE_BASE_KEY) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed === null) return null;
+      if (typeof parsed === 'string') return parsed;
+      if (typeof parsed === 'object') return raw;
+      warnings.push(`đã chuẩn hóa trường ${key} về dạng chuỗi`);
+      return String(raw);
+    } catch {
+      return raw;
+    }
+  }
+
+  try {
+    return JSON.parse(raw);
+  } catch {
+    warnings.push(`đã bỏ qua dữ liệu JSON lỗi tại ${key}`);
+    return key === LEARNING_SETTINGS_KEY ? {} : [];
+  }
+}
+
+function normalizeBackupBaseSignature(value, warnings) {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(value);
+        if (parsed === null) return null;
+        if (typeof parsed === 'object') {
+          const { sanitized, modified } = sanitizeBaseKnowledgeContainer(parsed, warnings);
+          return modified ? JSON.stringify(sanitized) : value;
+        }
+      } catch {
+        warnings.push(`đã phát hiện chuỗi JSON không hợp lệ tại ${CUSTOM_KNOWLEDGE_BASE_KEY} và giữ nguyên dạng chuỗi`);
+        return value;
+      }
+    }
+    return value;
+  }
+  if (typeof value === 'object') {
+    const { sanitized } = sanitizeBaseKnowledgeContainer(value, warnings);
+    warnings.push(`đã chuyển ${CUSTOM_KNOWLEDGE_BASE_KEY} về chuỗi JSON chuẩn`);
+    return JSON.stringify(sanitized);
+  }
+  warnings.push(`đã chuyển ${CUSTOM_KNOWLEDGE_BASE_KEY} về chuỗi`);
+  return String(value);
+}
+
+
+function normalizeBackupChatMessages(value, warnings) {
+  if (value === null || value === undefined) return null;
+  if (!Array.isArray(value)) {
+    warnings.push(`đã đặt lại ${CHAT_STORAGE_KEY} do sai định dạng`);
+    return [];
+  }
+  if (value.every(isValidChatMessage)) return value;
+
+  const validMessages = [];
+  let dropped = 0;
+  for (const item of value) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      dropped += 1;
+      continue;
+    }
+    const id = typeof item.id === 'string'
+      ? item.id
+      : (typeof item.id === 'number' && Number.isFinite(item.id) ? String(item.id) : null);
+    if (!id || (item.sender !== 'user' && item.sender !== 'bot') || typeof item.text !== 'string') {
+      dropped += 1;
+      continue;
+    }
+    validMessages.push(id === item.id ? item : { ...item, id });
+  }
+  if (dropped > 0) {
+    warnings.push(`đã lọc ${dropped} tin nhắn hội thoại không hợp lệ`);
+  }
+  return validMessages;
+}
+
+function normalizeBackupCustomEntries(value, warnings) {
+  if (value === null || value === undefined) return null;
+  if (!Array.isArray(value)) {
+    warnings.push(`đã đặt lại ${CUSTOM_KNOWLEDGE_KEY} do sai định dạng`);
+    return [];
+  }
+  try {
+    validateKnowledgeEntries(value, KNOWLEDGE_LIMITS.maxCustomEntries);
+    return value;
+  } catch {
+    // Fall through to normalize legacy custom entries and drop corrupted items.
+  }
+
+  const normalized = [];
+  const seenIds = new Set();
+  let normalizedCount = 0;
+  let droppedCount = Math.max(0, value.length - KNOWLEDGE_LIMITS.maxCustomEntries);
+  const limit = Math.min(value.length, KNOWLEDGE_LIMITS.maxCustomEntries);
+
+  for (let index = 0; index < limit; index += 1) {
+    const entry = value[index];
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      droppedCount += 1;
+      continue;
+    }
+    const rawId = typeof entry.id === 'string'
+      ? entry.id.trim()
+      : (typeof entry.id === 'number' && Number.isFinite(entry.id) ? String(entry.id) : '');
+    if (!rawId || rawId.length > 120 || seenIds.has(rawId)) {
+      droppedCount += 1;
+      continue;
+    }
+    const rawAnswer = typeof entry.answer === 'string' && entry.answer.trim()
+      ? entry.answer.trim()
+      : (typeof entry.content === 'string' ? entry.content.trim() : '');
+    if (!rawAnswer) {
+      droppedCount += 1;
+      continue;
+    }
+    const answer = rawAnswer.length > KNOWLEDGE_LIMITS.maxAnswerLength
+      ? rawAnswer.slice(0, KNOWLEDGE_LIMITS.maxAnswerLength).trim()
+      : rawAnswer;
+    if (!answer) {
+      droppedCount += 1;
+      continue;
+    }
+
+    const candidateKeywords = Array.isArray(entry.keywords) && entry.keywords.length
+      ? entry.keywords
+      : [
+          ...(Array.isArray(entry.aliases) ? entry.aliases : []),
+          ...(typeof entry.question === 'string' && entry.question.trim() ? [entry.question.trim()] : []),
+          ...(typeof entry.title === 'string' && entry.title.trim() ? [entry.title.trim()] : []),
+          ...extractKeywords(answer).slice(0, 10),
+        ];
+    const keywords = normalizeRecordKeywords(candidateKeywords, { truncateLong: true });
+    if (!keywords.length) {
+      droppedCount += 1;
+      continue;
+    }
+
+    const nextEntry = { ...entry, id: rawId, keywords, answer };
+    if ((typeof nextEntry.categoryId !== 'string' || !nextEntry.categoryId.trim()) &&
+      typeof entry.category === 'string' && entry.category.trim()) {
+      nextEntry.categoryId = entry.category.trim();
+    }
+    if (
+      rawId !== entry.id ||
+      answer !== entry.answer ||
+      JSON.stringify(keywords) !== JSON.stringify(entry.keywords) ||
+      nextEntry.categoryId !== entry.categoryId
+    ) {
+      normalizedCount += 1;
+    }
+    seenIds.add(rawId);
+    normalized.push(nextEntry);
+  }
+
+  if (normalizedCount > 0) {
+    warnings.push(`đã chuẩn hóa ${normalizedCount} mục kho tùy chỉnh cũ`);
+  }
+  if (droppedCount > 0) {
+    warnings.push(`đã bỏ qua ${droppedCount} mục kho tùy chỉnh bị hỏng`);
+  }
+  return normalized;
+}
+
+function normalizeBackupLearnedEntries(value, warnings) {
+  if (value === null || value === undefined) return null;
+  if (!Array.isArray(value)) {
+    warnings.push(`đã đặt lại ${LEARNED_KEY} do sai định dạng`);
+    return [];
+  }
+  const validatedDirect = validateLearnedEntries(value);
+  if (validatedDirect) return value;
+
+  const normalized = [];
+  const seenIds = new Set();
+  let normalizedCount = 0;
+  let droppedCount = Math.max(0, value.length - MAX_LEARNED_ENTRIES);
+  const limit = Math.min(value.length, MAX_LEARNED_ENTRIES);
+
+  for (let index = 0; index < limit; index += 1) {
+    const entry = value[index];
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      droppedCount += 1;
+      continue;
+    }
+    const rawId = typeof entry.id === 'string'
+      ? entry.id.trim()
+      : (typeof entry.id === 'number' && Number.isFinite(entry.id) ? String(entry.id) : '');
+    if (!rawId || seenIds.has(rawId)) {
+      droppedCount += 1;
+      continue;
+    }
+    const rawQuestion = typeof entry.question === 'string' && entry.question.trim()
+      ? entry.question.trim()
+      : (typeof entry.title === 'string' && entry.title.trim()
+        ? entry.title.trim()
+        : (Array.isArray(entry.keywords)
+          ? entry.keywords.filter((word) => typeof word === 'string' && word.trim()).join(' ').trim()
+          : ''));
+    const rawAnswer = typeof entry.answer === 'string' && entry.answer.trim()
+      ? entry.answer.trim()
+      : (typeof entry.content === 'string' ? entry.content.trim() : '');
+    if (!rawQuestion || !rawAnswer) {
+      droppedCount += 1;
+      continue;
+    }
+
+    const question = rawQuestion.length > KNOWLEDGE_LIMITS.maxQuestionLength
+      ? rawQuestion.slice(0, KNOWLEDGE_LIMITS.maxQuestionLength).trim()
+      : rawQuestion;
+    const answer = rawAnswer.length > KNOWLEDGE_LIMITS.maxAnswerLength
+      ? rawAnswer.slice(0, KNOWLEDGE_LIMITS.maxAnswerLength).trim()
+      : rawAnswer;
+    if (!question || !answer) {
+      droppedCount += 1;
+      continue;
+    }
+
+    const nextEntry = { ...entry, id: rawId, question, answer };
+    let modified = rawId !== entry.id || question !== entry.question || answer !== entry.answer;
+
+    if (nextEntry.status === 'published') {
+      nextEntry.status = 'approved';
+      modified = true;
+    } else if (nextEntry.status !== undefined && nextEntry.status !== 'approved') {
+      if (typeof nextEntry.status !== 'string' || !nextEntry.status.trim()) {
+        delete nextEntry.status;
+        modified = true;
+      } else {
+        droppedCount += 1;
+        continue;
+      }
+    }
+
+    if (nextEntry.source !== undefined && typeof nextEntry.source !== 'string') {
+      delete nextEntry.source;
+      modified = true;
+    }
+
+    for (const dateField of ['createdAt', 'updatedAt']) {
+      const rawDate = nextEntry[dateField];
+      if (rawDate === undefined) continue;
+      if (typeof rawDate === 'number' && Number.isFinite(rawDate)) {
+        nextEntry[dateField] = new Date(rawDate).toISOString();
+        modified = true;
+      } else if (typeof rawDate !== 'string' || Number.isNaN(Date.parse(rawDate))) {
+        delete nextEntry[dateField];
+        modified = true;
+      }
+    }
+
+    if (nextEntry.keywords !== undefined) {
+      const normalizedKeywords = Array.isArray(nextEntry.keywords)
+        ? normalizeRecordKeywords(nextEntry.keywords, { truncateLong: true })
+        : [];
+      if (JSON.stringify(normalizedKeywords) !== JSON.stringify(entry.keywords)) {
+        modified = true;
+      }
+      nextEntry.keywords = normalizedKeywords;
+    }
+
+    if ((typeof nextEntry.categoryId !== 'string' || !nextEntry.categoryId.trim()) &&
+      typeof entry.category === 'string' && entry.category.trim()) {
+      nextEntry.categoryId = entry.category.trim();
+      modified = true;
+    }
+
+    if (modified) normalizedCount += 1;
+    seenIds.add(rawId);
+    normalized.push(nextEntry);
+  }
+
+  if (normalizedCount > 0) {
+    warnings.push(`đã chuẩn hóa ${normalizedCount} mục kiến thức đã học cũ`);
+  }
+  if (droppedCount > 0) {
+    warnings.push(`đã bỏ qua ${droppedCount} mục kiến thức đã học không hợp lệ`);
+  }
+  return normalized;
+}
+
+function normalizeBackupUnknownQuestions(value, warnings) {
+  if (value === null || value === undefined) return null;
+  if (!Array.isArray(value)) {
+    warnings.push(`đã đặt lại ${UNKNOWN_QUESTIONS_KEY} do sai định dạng`);
+    return [];
+  }
+  if (validateUnknownQuestions(value)) return value;
+
+  const normalized = [];
+  let droppedCount = Math.max(0, value.length - MAX_UNKNOWN_QUESTIONS);
+  let normalizedCount = 0;
+  const limit = Math.min(value.length, MAX_UNKNOWN_QUESTIONS);
+  for (let index = 0; index < limit; index += 1) {
+    const item = value[index];
+    if (!item || typeof item !== 'object' || Array.isArray(item) ||
+      typeof item.question !== 'string' || !item.question.trim()) {
+      droppedCount += 1;
+      continue;
+    }
+    if (item.createdAt !== undefined && typeof item.createdAt !== 'string') {
+      const copy = { ...item };
+      if (typeof item.createdAt === 'number' && Number.isFinite(item.createdAt)) {
+        copy.createdAt = new Date(item.createdAt).toISOString();
+      } else {
+        delete copy.createdAt;
+      }
+      normalizedCount += 1;
+      normalized.push(copy);
+    } else {
+      normalized.push(item);
+    }
+  }
+  if (normalizedCount > 0) {
+    warnings.push(`đã chuẩn hóa ${normalizedCount} câu hỏi chưa biết`);
+  }
+  if (droppedCount > 0) {
+    warnings.push(`đã bỏ qua ${droppedCount} câu hỏi chưa biết bị hỏng`);
+  }
+  return normalized;
+}
+
+function normalizeBackupLearningHistory(value, warnings) {
+  if (value === null || value === undefined) return null;
+  if (!Array.isArray(value)) {
+    warnings.push(`đã đặt lại ${LEARNING_HISTORY_KEY} do sai định dạng`);
+    return [];
+  }
+  if (validateLearningHistory(value)) return value;
+
+  const filtered = value
+    .filter((item) => item && typeof item === 'object' && !Array.isArray(item) && typeof item.action === 'string')
+    .slice(0, MAX_LEARNING_HISTORY);
+  const dropped = value.length - filtered.length;
+  if (dropped > 0) {
+    warnings.push(`đã bỏ qua ${dropped} mục lịch sử học bị hỏng`);
+  }
+  return filtered;
+}
+
+function normalizeBackupLearningSettings(value, warnings) {
+  if (value === null || value === undefined) return null;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    warnings.push(`đã đặt lại ${LEARNING_SETTINGS_KEY} do sai định dạng`);
+    return {};
+  }
+  if (value.learningCount === undefined ||
+    (Number.isSafeInteger(value.learningCount) && value.learningCount >= 0)) {
+    return value;
+  }
+  const copy = { ...value };
+  const parsedCount = Number(value.learningCount);
+  if (Number.isSafeInteger(parsedCount) && parsedCount >= 0) {
+    copy.learningCount = parsedCount;
+  } else {
+    delete copy.learningCount;
+  }
+  warnings.push(`đã chuẩn hóa bộ đếm trong ${LEARNING_SETTINGS_KEY}`);
+  return copy;
+}
+
+function normalizeBackupKnowledgeHistory(knowledgeHistory, warnings) {
+  if (!knowledgeHistory || typeof knowledgeHistory !== 'object' || Array.isArray(knowledgeHistory)) {
+    warnings.push('đã đặt lại lịch sử phiên bản/rà soát do sai định dạng');
+    return { versions: [], reviews: [] };
+  }
+  const rawVersions = Array.isArray(knowledgeHistory.versions) ? knowledgeHistory.versions : [];
+  const rawReviews = Array.isArray(knowledgeHistory.reviews) ? knowledgeHistory.reviews : [];
+  if (!Array.isArray(knowledgeHistory.versions) || !Array.isArray(knowledgeHistory.reviews)) {
+    warnings.push('đã đặt lại phần lịch sử kiến thức thiếu danh sách');
+  }
+  const versions = rawVersions
+    .filter(isValidVersionRecord)
+    .slice(0, MAX_KNOWLEDGE_HISTORY_RECORDS);
+  const reviews = rawReviews
+    .filter(isValidReviewProposal)
+    .slice(0, MAX_KNOWLEDGE_HISTORY_RECORDS);
+  const droppedVersions = rawVersions.length - versions.length;
+  const droppedReviews = rawReviews.length - reviews.length;
+  if (droppedVersions > 0) {
+    warnings.push(`đã bỏ qua ${droppedVersions} bản ghi lịch sử phiên bản không hợp lệ`);
+  }
+  if (droppedReviews > 0) {
+    warnings.push(`đã bỏ qua ${droppedReviews} đề xuất rà soát không hợp lệ`);
+  }
+  return { versions, reviews };
+}
+
+/**
+ * @param {{ versions: Record<string, unknown>[], reviews: Record<string, unknown>[] }} [knowledgeHistory]
+ * @param {{ onWarning?: (warning: string) => void }} [options]
+ */
+export function createFullBackup(
+  bundledKnowledge,
+  customStorage,
+  storageOverrides = {},
+  knowledgeHistory = { versions: [], reviews: [] },
+  options = {}
+) {
+  const target = resolveStorage(customStorage);
+  if (!target) throw new Error('Không thể truy cập bộ nhớ trình duyệt để tạo backup.');
+  const overrideKeys = Object.keys(storageOverrides);
+  for (const key of overrideKeys) {
+    if (!BACKUP_STORAGE_KEYS.includes(key)) {
+      throw new Error(`Trường backup không được hỗ trợ: ${key}.`);
+    }
+  }
+
+  const warnings = [];
+  const storage = {};
+  for (const key of BACKUP_STORAGE_KEYS) {
+    const rawValue = readBackupStorageValue(target, key, storageOverrides, warnings);
+    switch (key) {
+      case CHAT_STORAGE_KEY:
+        storage[key] = normalizeBackupChatMessages(rawValue, warnings);
+        break;
+      case CUSTOM_KNOWLEDGE_KEY:
+        storage[key] = normalizeBackupCustomEntries(rawValue, warnings);
+        break;
+      case CUSTOM_KNOWLEDGE_BASE_KEY:
+        storage[key] = normalizeBackupBaseSignature(rawValue, warnings);
+        break;
+      case LEARNED_KEY:
+        storage[key] = normalizeBackupLearnedEntries(rawValue, warnings);
+        break;
+      case UNKNOWN_QUESTIONS_KEY:
+        storage[key] = normalizeBackupUnknownQuestions(rawValue, warnings);
+        break;
+      case LEARNING_HISTORY_KEY:
+        storage[key] = normalizeBackupLearningHistory(rawValue, warnings);
+        break;
+      case LEARNING_SETTINGS_KEY:
+        storage[key] = normalizeBackupLearningSettings(rawValue, warnings);
+        break;
+      default:
+        storage[key] = rawValue;
+    }
+  }
+
+  const normalizedHistory = normalizeBackupKnowledgeHistory(knowledgeHistory, warnings);
+  for (const warning of warnings) {
+    options?.onWarning?.(warning);
+  }
+
+  return validateBackupPayload({
+    format: BACKUP_FORMAT,
+    schemaVersion: BACKUP_SCHEMA_VERSION,
+    app: 'Demi',
+    exportedAt: new Date().toISOString(),
+    bundledKnowledge,
+    storage,
+    knowledgeHistory: normalizedHistory,
+  });
+}
+
+export function parseFullBackup(jsonText) {
+  let parsed;
+  try {
+    parsed = JSON.parse(jsonText);
+  } catch {
+    throw new Error('Tệp backup không phải JSON hợp lệ.');
+  }
+  return validateBackupPayload(parsed);
+}
+
+export function restoreFullBackup(payload, customStorage) {
+  let backup;
+  try {
+    backup = validateBackupPayload(payload);
+  } catch {
+    return false;
+  }
+  const target = resolveStorage(customStorage);
+  if (!target) return false;
+
+  const writes = new Map(BACKUP_STORAGE_KEYS.map((key) => [
+    key,
+    backup.storage[key] === null ? null : JSON.stringify(backup.storage[key]),
+  ]));
+  return writeStorageAtomically(target, writes);
+}
+
+const SEMANTIC_DUPLICATE_THRESHOLD = 0.45;
+
+function questionText(item) {
+  return [item?.question || '', ...(Array.isArray(item?.keywords) ? item.keywords : [])].join(' ');
+}
+export function semanticDuplicate(left, right) {
+  const a = prepareComparableText(questionText(left));
+  const b = prepareComparableText(questionText(right));
+  return Boolean(
+    a.normalized &&
+    b.normalized &&
+    scorePreparedPair(a, b, SEMANTIC_DUPLICATE_THRESHOLD) >= SEMANTIC_DUPLICATE_THRESHOLD,
+  );
+}
+
+function createSemanticPhraseIndex(initialEntries = []) {
+  const phrases = [];
+  const entryIndexedNormalized = new Map();
+  const tokenPostings = new Map();
+  const ngramPostings = new Map();
+  let stampSeq = 0;
+  let seenPhraseStamp = new Int32Array(256);
+
+  const ensureSeenCapacity = (needed) => {
+    if (needed <= seenPhraseStamp.length) return;
+    let nextLen = seenPhraseStamp.length;
+    while (nextLen < needed) nextLen *= 2;
+    const grown = new Int32Array(nextLen);
+    grown.set(seenPhraseStamp);
+    seenPhraseStamp = grown;
+  };
+
+  const addPhrase = (entryIndex, rawPhrase) => {
+    if (typeof rawPhrase !== 'string' || !rawPhrase.trim()) return;
+    const prepared = prepareComparableText(rawPhrase);
+    if (!prepared.normalized) return;
+    let seenForEntry = entryIndexedNormalized.get(entryIndex);
+    if (!seenForEntry) {
+      seenForEntry = new Set();
+      entryIndexedNormalized.set(entryIndex, seenForEntry);
+    }
+    if (seenForEntry.has(prepared.normalized)) return;
+    seenForEntry.add(prepared.normalized);
+
+    const phraseId = phrases.length;
+    phrases.push({ entryIndex, prepared });
+    ensureSeenCapacity(phrases.length);
+
+    for (const token of prepared.tokens) {
+      let bucket = tokenPostings.get(token);
+      if (!bucket) {
+        bucket = [];
+        tokenPostings.set(token, bucket);
+      }
+      bucket.push(phraseId);
+    }
+    for (const gram of prepared.ngrams) {
+      let bucket = ngramPostings.get(gram);
+      if (!bucket) {
+        bucket = [];
+        ngramPostings.set(gram, bucket);
+      }
+      bucket.push(phraseId);
+    }
+  };
+
+  const addEntry = (entry, entryIndex) => {
+    if (!entry) return;
+    addPhrase(entryIndex, entry.question);
+    if (Array.isArray(entry.keywords)) {
+      for (const kw of entry.keywords) addPhrase(entryIndex, kw);
+    }
+  };
+
+  for (let index = 0; index < initialEntries.length; index += 1) {
+    addEntry(initialEntries[index], index);
+  }
+
+  const findMatch = (questionValue, entries) => {
+    const qPrepared = prepareComparableText(questionValue);
+    if (!qPrepared.normalized) return null;
+
+    stampSeq += 1;
+    if (stampSeq >= 0x7fffffff) {
+      seenPhraseStamp.fill(0);
+      stampSeq = 1;
+    }
+    const stamp = stampSeq;
+    const candidatePhraseIds = [];
+
+    for (const token of qPrepared.tokens) {
+      const bucket = tokenPostings.get(token);
+      if (!bucket) continue;
+      for (let i = 0; i < bucket.length; i += 1) {
+        const phraseId = bucket[i];
+        if (seenPhraseStamp[phraseId] !== stamp) {
+          seenPhraseStamp[phraseId] = stamp;
+          candidatePhraseIds.push(phraseId);
+        }
+      }
+    }
+
+    const qNgramCount = qPrepared.ngrams.size;
+    if (qNgramCount > 0) {
+      const ngramBuckets = [];
+      for (const gram of qPrepared.ngrams) {
+        const bucket = ngramPostings.get(gram);
+        if (bucket) ngramBuckets.push(bucket);
+      }
+      const minSharedNgrams = Math.max(1, Math.ceil((qNgramCount + 1) / 4));
+      const maxSkip = Math.min(minSharedNgrams - 1, qNgramCount - 1);
+      const missingCount = qNgramCount - ngramBuckets.length;
+      const presentBudget = Math.max(0, (qNgramCount - maxSkip) - missingCount);
+      if (presentBudget > 0 && ngramBuckets.length > 0) {
+        if (ngramBuckets.length > presentBudget) {
+          ngramBuckets.sort((a, b) => a.length - b.length);
+        }
+        const limit = Math.min(presentBudget, ngramBuckets.length);
+        for (let bIdx = 0; bIdx < limit; bIdx += 1) {
+          const bucket = ngramBuckets[bIdx];
+          for (let i = 0; i < bucket.length; i += 1) {
+            const phraseId = bucket[i];
+            if (seenPhraseStamp[phraseId] !== stamp) {
+              seenPhraseStamp[phraseId] = stamp;
+              candidatePhraseIds.push(phraseId);
+            }
+          }
+        }
+      }
+    }
+
+    if (!candidatePhraseIds.length) return null;
+    if (candidatePhraseIds.length > 1) {
+      candidatePhraseIds.sort((a, b) => phrases[a].entryIndex - phrases[b].entryIndex);
+    }
+
+    for (let i = 0; i < candidatePhraseIds.length; i += 1) {
+      const { entryIndex, prepared } = phrases[candidatePhraseIds[i]];
+      if (scorePreparedPair(qPrepared, prepared, SEMANTIC_DUPLICATE_THRESHOLD) >= SEMANTIC_DUPLICATE_THRESHOLD) {
+        return { index: entryIndex, existing: entries[entryIndex] };
+      }
+    }
+    return null;
+  };
+
+  return { addEntry, findMatch };
+}
+
+function validateExportCandidate(entry) {
+  return Boolean(entry && typeof entry.question === 'string' && entry.question.trim() &&
+    entry.question.length <= KNOWLEDGE_LIMITS.maxQuestionLength &&
+    typeof entry.answer === 'string' && entry.answer.trim() &&
+    entry.answer.length <= KNOWLEDGE_LIMITS.maxAnswerLength &&
+    (entry.keywords === undefined || (Array.isArray(entry.keywords) &&
+      entry.keywords.every((word) => typeof word === 'string'))));
+}
+
+function mergeExportKeywords(existingKeywords, question, entryKeywords) {
+  const cleanQuestion = typeof question === 'string' ? question.trim() : '';
+  const learnedSources = Array.isArray(entryKeywords) && entryKeywords.length
+    ? entryKeywords
+    : extractKeywords(cleanQuestion);
+  return normalizeRecordKeywords(
+    [
+      ...(cleanQuestion && cleanQuestion.length <= KNOWLEDGE_LIMITS.maxKeywordLength ? [cleanQuestion] : []),
+      ...learnedSources,
+      ...(cleanQuestion.length > KNOWLEDGE_LIMITS.maxKeywordLength ? extractKeywords(cleanQuestion) : []),
+      ...(Array.isArray(existingKeywords) ? existingKeywords : []),
+    ],
+    { fallbackText: cleanQuestion },
+  );
+}
+
+function buildResolutionRecord({
+  action,
+  recordId,
+  learnedId = '',
+  question,
+  previousQuestion = '',
+  previousAnswer,
+  selectedAnswer = null,
+  deleteOld = false,
+  deletedRecordId = '',
+}) {
+  return {
+    action,
+    recordId,
+    ...(learnedId ? { learnedId } : {}),
+    question,
+    ...(previousQuestion ? { previousQuestion } : {}),
+    previousAnswer,
+    selectedAnswer,
+    ...(deleteOld ? { deleteOld: true } : {}),
+    ...(deletedRecordId ? { deletedRecordId } : {}),
+  };
+}
+
+function normalizeConflictResolutionChoice(choice) {
+  if (typeof choice === 'string') {
+    const action = choice === 'keep_learned' ? 'replace' : choice;
+    return ['replace', 'keep_separate', 'keep_existing', 'skip'].includes(action)
+      ? { action, deleteOld: false }
+      : null;
+  }
+  if (!choice || typeof choice !== 'object' || Array.isArray(choice)) return null;
+  const rawAction = choice.action === 'keep_learned' ? 'replace' : choice.action;
+  if (!['replace', 'keep_separate', 'keep_existing', 'skip'].includes(rawAction)) return null;
+  return {
+    action: rawAction,
+    deleteOld: rawAction !== 'skip' && Boolean(choice.deleteOld),
+  };
+}
+
+function initExportReportState(baseData, learnedEntries) {
+  if (!baseData || typeof baseData !== 'object' || Array.isArray(baseData) ||
+    !Array.isArray(baseData.qaData) || !Array.isArray(learnedEntries)) {
+    throw new Error('Dữ liệu gốc hoặc danh sách kiến thức học không hợp lệ.');
+  }
+  const qaData = [...baseData.qaData];
+  const ids = new Map(qaData.map((item, index) => [item?.id, index]).filter(([id]) => id));
+  const semanticIndex = createSemanticPhraseIndex(qaData);
+  return {
+    qaData,
+    ids,
+    semanticIndex,
+    added: [],
+    duplicates: [],
+    conflicts: [],
+    resolutions: [],
+  };
+}
+
+function stepExportReportEntry(state, entry, learnedIndex) {
+  const { qaData, ids, semanticIndex, added, duplicates, conflicts, resolutions } = state;
+  if (!validateExportCandidate(entry)) {
+    conflicts.push({ learnedIndex, entry, reason: 'Câu hỏi, câu trả lời hoặc keywords không hợp lệ.' });
+    return;
+  }
+  const cleanQuestion = getRecordDisplayQuestion(entry) || entry.question.trim();
+  const candidate = { question: cleanQuestion, answer: entry.answer.trim() };
+  const normalizedEntry = cleanQuestion === entry.question ? entry : { ...entry, question: cleanQuestion };
+  const id = typeof entry.id === 'string' ? entry.id.trim() : '';
+  const sameIdIndex = id ? ids.get(id) : undefined;
+  if (sameIdIndex !== undefined) {
+    const existing = qaData[sameIdIndex];
+    const existingQuestion = getRecordDisplayQuestion(existing);
+    if (areQuestionsEquivalent(existingQuestion, candidate.question) ||
+      semanticDuplicate({ question: candidate.question, keywords: entry.keywords }, existing)) {
+      if (existing.answer === candidate.answer) {
+        duplicates.push({ learnedIndex, entry: normalizedEntry, existingIndex: sameIdIndex, existing, sameAnswer: true });
+      } else {
+        qaData[sameIdIndex] = {
+          ...existing,
+          keywords: mergeExportKeywords(existing.keywords, candidate.question, entry.keywords),
+          answer: candidate.answer,
+        };
+        semanticIndex.addEntry(qaData[sameIdIndex], sameIdIndex);
+        resolutions.push(buildResolutionRecord({
+          action: 'replace',
+          recordId: existing.id,
+          learnedId: id,
+          question: candidate.question,
+          previousAnswer: existing.answer,
+          selectedAnswer: candidate.answer,
+        }));
+      }
+      return;
+    }
+    conflicts.push({
+      learnedIndex,
+      entry: normalizedEntry,
+      existingIndex: sameIdIndex,
+      existing: { ...existing, question: existingQuestion },
+      reason: 'Trùng ID với bản ghi hiện có nhưng nội dung câu hỏi khác; cần chọn cách xử lý.',
+      sameAnswer: existing.answer === candidate.answer,
+    });
+    return;
+  }
+  const match = semanticIndex.findMatch(candidate.question, qaData);
+  if (match) {
+    const conflict = {
+      learnedIndex,
+      entry: normalizedEntry,
+      existingIndex: match.index,
+      existing: { ...match.existing, question: getRecordDisplayQuestion(match.existing) },
+      reason: match.existing.answer === candidate.answer
+        ? 'Bản ghi trùng ngữ nghĩa và cùng câu trả lời.'
+        : 'Câu hỏi gần nghĩa nhưng câu trả lời khác; cần chọn bản ghi giữ lại.',
+      sameAnswer: match.existing.answer === candidate.answer,
+    };
+    if (conflict.sameAnswer) duplicates.push(conflict);
+    else conflicts.push(conflict);
+    return;
+  }
+  if (!id || ids.has(id)) {
+    conflicts.push({ learnedIndex, entry, reason: 'ID bị trống hoặc trùng với bản ghi khác.' });
+    return;
+  }
+  ids.set(id, qaData.length);
+  const record = {
+    id,
+    keywords: mergeExportKeywords(null, candidate.question, entry.keywords),
+    answer: candidate.answer,
+  };
+  added.push(record);
+  qaData.push(record);
+  semanticIndex.addEntry(record, qaData.length - 1);
+}
+
+function finalizeExportReportState(baseData, learnedEntries, state) {
+  const { qaData, added, duplicates, conflicts, resolutions } = state;
+  return {
+    data: { ...baseData, qaData },
+    conflicts,
+    duplicates,
+    resolutions,
+    stats: {
+      original: baseData.qaData.length,
+      learned: learnedEntries.length,
+      added: added.length,
+      duplicates: duplicates.length,
+      conflicts: conflicts.length,
+      skipped: 0,
+      total: qaData.length,
+    },
+  };
+}
+
+export function createKnowledgeExportReport(baseData, learnedEntries) {
+  const state = initExportReportState(baseData, learnedEntries);
+  for (let learnedIndex = 0; learnedIndex < learnedEntries.length; learnedIndex += 1) {
+    stepExportReportEntry(state, learnedEntries[learnedIndex], learnedIndex);
+  }
+  return finalizeExportReportState(baseData, learnedEntries, state);
+}
+
+/**
+ * @typedef {{
+ *   suggestedQuestions?: Array<unknown>,
+ *   legalSources?: Array<unknown>,
+ *   qaData: Array<Record<string, unknown>>,
+ *   [key: string]: unknown,
+ * }} KnowledgeBasePayload
+ *
+ * @typedef {{
+ *   data: KnowledgeBasePayload,
+ *   conflicts: Array<Record<string, unknown>>,
+ *   duplicates: Array<Record<string, unknown>>,
+ *   resolutions: Array<Record<string, unknown>>,
+ *   stats: Record<string, number>,
+ * }} KnowledgeExportReport
+ *
+ * @param {KnowledgeBasePayload} baseData
+ * @param {Array<Record<string, unknown>>} learnedEntries
+ * @param {{
+ *   onProgress?: (progress: { stage: string, processed: number, total: number }) => void,
+ *   signal?: AbortSignal,
+ *   chunkSize?: number,
+ *   yieldBetweenChunks?: boolean,
+ * }} [options]
+ */
+export async function createKnowledgeExportReportAsync(
+  baseData,
+  learnedEntries,
+  { onProgress, signal, chunkSize = 40, yieldBetweenChunks = true } = {},
+) {
+  if (signal?.aborted) {
+    throw createAbortError('Đã hủy quá trình xuất dữ liệu.');
+  }
+  const state = initExportReportState(baseData, learnedEntries);
+  const total = learnedEntries.length;
+  onProgress?.({ stage: 'scan', processed: 0, total });
+
+  for (let learnedIndex = 0; learnedIndex < total; learnedIndex += 1) {
+    if (signal?.aborted) {
+      throw createAbortError('Đã hủy quá trình xuất dữ liệu.');
+    }
+    stepExportReportEntry(state, learnedEntries[learnedIndex], learnedIndex);
+    const processed = learnedIndex + 1;
+    if (processed % chunkSize === 0 || processed === total) {
+      onProgress?.({ stage: 'scan', processed, total });
+      if (yieldBetweenChunks && processed < total) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+    }
+  }
+  return finalizeExportReportState(baseData, learnedEntries, state);
+}
+
+/**
+ * @param {KnowledgeBasePayload} baseData
+ * @param {Array<Record<string, unknown>>} learnedEntries
+ * @param {Array<string | { action: string, deleteOld?: boolean }>} resolutions
+ * @param {KnowledgeExportReport | null} [precomputedReport]
+ */
+export function resolveKnowledgeExportConflicts(baseData, learnedEntries, resolutions, precomputedReport = null) {
+  const report = precomputedReport &&
+    precomputedReport.data &&
+    Array.isArray(precomputedReport.conflicts) &&
+    Array.isArray(precomputedReport.resolutions) &&
+    precomputedReport.stats?.learned === learnedEntries.length
+    ? precomputedReport
+    : createKnowledgeExportReport(baseData, learnedEntries);
+  if (!report.conflicts.length) return report;
+
+  if (!Array.isArray(resolutions) || resolutions.length !== report.conflicts.length) {
+    return report;
+  }
+  const normalizedChoices = resolutions.map(normalizeConflictResolutionChoice);
+  if (normalizedChoices.some((choice) => !choice)) {
+    return report;
+  }
+  if (report.conflicts.some((conflict, index) =>
+    ['replace', 'keep_separate'].includes(normalizedChoices[index].action) &&
+    !validateExportCandidate(conflict.entry))) {
+    return report;
+  }
+
+  const qaData = [...report.data.qaData];
+  const ids = new Set(qaData.map((item) => item?.id).filter(Boolean));
+  const deletedIndices = new Set();
+  const resolvedRecords = [...report.resolutions];
+  let added = report.stats.added;
+  let skipped = 0;
+
+  const allocateUniqueId = (preferredId, learnedIndex) => {
+    let recordId = preferredId;
+    if (!recordId || ids.has(recordId)) {
+      let suffix = 1;
+      recordId = `learned-${learnedIndex}-${suffix}`;
+      while (ids.has(recordId)) recordId = `learned-${learnedIndex}-${++suffix}`;
+    }
+    ids.add(recordId);
+    return recordId;
+  };
+
+  report.conflicts.forEach((conflict, index) => {
+    const choice = normalizedChoices[index];
+    const { entry, learnedIndex } = conflict;
+    if (!validateExportCandidate(entry)) {
+      skipped += 1;
+      return;
+    }
+    const cleanQuestion = getRecordDisplayQuestion(entry) || entry.question.trim();
+    const candidate = { question: cleanQuestion, answer: entry.answer.trim() };
+    const requestedId = typeof entry.id === 'string' ? entry.id.trim() : '';
+    const hasExistingTarget = Number.isInteger(conflict.existingIndex) &&
+      conflict.existingIndex >= 0 &&
+      conflict.existingIndex < qaData.length;
+
+    if (choice.action === 'skip') {
+      if (hasExistingTarget) {
+        resolvedRecords.push(buildResolutionRecord({
+          action: 'skip',
+          recordId: qaData[conflict.existingIndex].id,
+          learnedId: requestedId,
+          question: candidate.question,
+          previousAnswer: candidate.answer,
+        }));
+      }
+      skipped += 1;
+      return;
+    }
+
+    if (choice.action === 'keep_existing') {
+      if (hasExistingTarget) {
+        const target = qaData[conflict.existingIndex];
+        resolvedRecords.push(buildResolutionRecord({
+          action: 'keep_existing',
+          recordId: target.id,
+          learnedId: requestedId,
+          question: candidate.question,
+          previousAnswer: candidate.answer,
+          selectedAnswer: target.answer,
+          deleteOld: choice.deleteOld,
+        }));
+      }
+      skipped += 1;
+      return;
+    }
+
+    if (choice.action === 'keep_separate') {
+      const separateId = allocateUniqueId(requestedId, learnedIndex);
+      qaData.push({
+        id: separateId,
+        keywords: mergeExportKeywords(null, candidate.question, entry.keywords),
+        answer: candidate.answer,
+      });
+      added += 1;
+      let deletedRecordId = '';
+      if (choice.deleteOld && hasExistingTarget) {
+        deletedIndices.add(conflict.existingIndex);
+        deletedRecordId = qaData[conflict.existingIndex].id;
+      }
+      resolvedRecords.push(buildResolutionRecord({
+        action: 'keep_separate',
+        recordId: separateId,
+        learnedId: requestedId,
+        question: candidate.question,
+        previousAnswer: hasExistingTarget ? qaData[conflict.existingIndex].answer : '',
+        selectedAnswer: candidate.answer,
+        deleteOld: choice.deleteOld,
+        deletedRecordId,
+      }));
+      return;
+    }
+
+    if (hasExistingTarget) {
+      deletedIndices.delete(conflict.existingIndex);
+      const target = qaData[conflict.existingIndex];
+      const previousAnswer = target.answer;
+      const previousQuestion = getRecordDisplayQuestion(target);
+      qaData[conflict.existingIndex] = {
+        ...target,
+        keywords: mergeExportKeywords(target.keywords, candidate.question, entry.keywords),
+        answer: candidate.answer,
+      };
+      if (choice.deleteOld && requestedId && requestedId !== target.id) {
+        for (let qIdx = 0; qIdx < qaData.length; qIdx += 1) {
+          if (qIdx !== conflict.existingIndex && qaData[qIdx]?.id === requestedId) {
+            deletedIndices.add(qIdx);
+          }
+        }
+      }
+      resolvedRecords.push(buildResolutionRecord({
+        action: 'replace',
+        recordId: target.id,
+        learnedId: requestedId,
+        question: candidate.question,
+        ...(previousQuestion && !areQuestionsEquivalent(previousQuestion, candidate.question)
+          ? { previousQuestion }
+          : {}),
+        previousAnswer,
+        selectedAnswer: candidate.answer,
+        deleteOld: choice.deleteOld,
+      }));
+      return;
+    }
+
+    const addedId = allocateUniqueId(requestedId, learnedIndex);
+    qaData.push({
+      id: addedId,
+      keywords: mergeExportKeywords(null, candidate.question, entry.keywords),
+      answer: candidate.answer,
+    });
+    added += 1;
+    resolvedRecords.push(buildResolutionRecord({
+      action: 'replace',
+      recordId: addedId,
+      learnedId: requestedId,
+      question: candidate.question,
+      previousAnswer: '',
+      selectedAnswer: candidate.answer,
+      deleteOld: choice.deleteOld,
+    }));
+  });
+
+  const finalQaData = deletedIndices.size
+    ? qaData.filter((_, index) => !deletedIndices.has(index))
+    : qaData;
+  const remainingIds = new Set(finalQaData.map((item) => item?.id).filter(Boolean));
+  const sanitizedResolutions = resolvedRecords.map((item) => (
+    item.deletedRecordId && remainingIds.has(item.deletedRecordId)
+      ? (({ deletedRecordId: _removed, ...rest }) => rest)(item)
+      : item
+  ));
+
+  const data = { ...baseData, qaData: finalQaData };
+  return {
+    data,
+    conflicts: [],
+    duplicates: report.duplicates,
+    resolutions: sanitizedResolutions,
+    stats: {
+      ...report.stats,
+      added,
+      conflicts: 0,
+      total: finalQaData.length,
+      skipped,
+    },
+  };
+}
+
+export function downloadJsonFile(data, fileName) {
+  const file = new Blob([JSON.stringify(data, null, 2)], {
+    type: 'application/json',
+  });
+  const fileUrl = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = fileUrl;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(fileUrl), 1000);
+}
+
