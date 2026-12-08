@@ -9,7 +9,7 @@ import demiKnowledgeData from './data/demi-knowledge.json' with {
 import { calculateCharacterSimilarity, calculateLevenshtein, calculateSimilarity, extractCharacterNgrams, findBestAnswer, prepareComparableText, scorePreparedPair } from './engines/retrieval/chatbotEngine.js';
 import { findNearDuplicateKnowledge, learnFromCommand, parseLearnCommandPayload } from './engines/learning/learningEngine.js';
 import { buildMessageCitations, createChatController, createMessageId, createChatOrchestrator, formatMessageTime, getNextStreamIndex, HELP_COMMAND_MESSAGE, parseSlashCommand } from './features/chat/chatRuntime.js';
-import { areQuestionsEquivalent, computeTextDiff, extractKeywords, getRecordCategory, getRecordDisplayQuestion, matchesRecordCategory, normalizeRecordKeywords, normalizeSearchText, normalizeText } from './utils/textNormalization.js';
+import { areQuestionsEquivalent, computeTextDiff, extractKeywords, getRecordCategory, getRecordDisplayQuestion, matchesRecordCategory, normalizeRecordKeywords, normalizeSearchText, normalizeText, stampVerifiedRecord } from './utils/textNormalization.js';
 import { embedTextOffline, cosineSimilarity, getOfflineVectorKeys } from './engines/retrieval/offlineEmbedding.js';
 import { PRETRAINED_EMBEDDING_DIMENSIONS, cosineQuantizedEmbedding, pretrainedEmbeddingKeys, quantizePretrainedEmbedding } from './engines/retrieval/pretrainedEmbedding.js';
 import 'fake-indexeddb/auto';
@@ -53,9 +53,9 @@ import {
   transactionResult,
   verifyShadowParity,
 } from './infrastructure/database/knowledgeDatabase.js';
-import { createFullBackup, LEARNED_KEY, loadLearnedKnowledge, parseFullBackup, saveLearnedKnowledge, CHAT_STORAGE_KEY, CUSTOM_KNOWLEDGE_BASE_KEY, CUSTOM_KNOWLEDGE_KEY, LEARNING_SETTINGS_KEY, UNKNOWN_QUESTIONS_KEY, restoreFullBackup, clearChatHistory, createKnowledgeExport, getKnowledgeOverrides, loadCustomKnowledge, loadChatHistory, mergeKnowledgeEntries, parseKnowledgeFile, parseKnowledgeImport, saveCustomKnowledge, saveChatHistory, recordUnknownQuestion, loadUnknownQuestions, createKnowledgeExportReport, createKnowledgeExportReportAsync, clearLearnedKnowledge, semanticDuplicate, resolveKnowledgeExportConflicts, createLearningSnapshot, restoreLearningSnapshot, loadLearningHistory, recordLearningHistory, deleteLearningHistoryEntry, clearLearningHistory, loadLearningSettings, saveLearningSettings } from './utils/chatStorage.js';
+import { createFullBackup, LEARNED_KEY, loadLearnedKnowledge, parseFullBackup, saveLearnedKnowledge, CHAT_STORAGE_KEY, CUSTOM_KNOWLEDGE_BASE_KEY, CUSTOM_KNOWLEDGE_KEY, LEARNING_SETTINGS_KEY, UNKNOWN_QUESTIONS_KEY, restoreFullBackup, clearChatHistory, createKnowledgeExport, getKnowledgeOverrides, loadCustomKnowledge, loadChatHistory, mergeKnowledgeEntries, parseKnowledgeFile, parseKnowledgeImport, saveCustomKnowledge, saveChatHistory, recordUnknownQuestion, loadUnknownQuestions, createKnowledgeExportReport, createKnowledgeExportReportAsync, clearLearnedKnowledge, semanticDuplicate, resolveKnowledgeExportConflicts, createLearningSnapshot, restoreLearningSnapshot, loadLearningHistory, recordLearningHistory, deleteLearningHistoryEntry, clearLearningHistory, loadLearningSettings, saveLearningSettings, serializeJsonBlobAsync } from './utils/chatStorage.js';
 import { exportFullBackup, restoreFullBackupData } from './features/backup/backupService.js';
-import { createKnowledgeController, createVerifiedKnowledgeExport, installKnowledgePack, parseKnowledgePackJsonl, sha256Hex, verifyKnowledgeExportResolution } from './features/knowledge/knowledgePack.js';
+import { createKnowledgeController, createVerifiedKnowledgeExport, installKnowledgePack, parseKnowledgePackJsonl, prepareVerifiedExportReport, resolveVerifiedExportReport, sha256Hex, verifyKnowledgeExportResolution } from './features/knowledge/knowledgePack.js';
 import { createKnowledgeBackupStream, discardStagedKnowledgeRestore, stageKnowledgeRecordsRestore, stageKnowledgeRestore, commitStagedKnowledgeRestore, getKnowledgeRestoreStatus, cleanupIncompleteKnowledgeRestores, restoreKnowledgeStreamToGeneration } from './infrastructure/backup/knowledgeBackup.js';
 import { getAllCustomKnowledge, getCustomKnowledgeCount, getCustomKnowledgePage, getKnowledgeBrowserPage, initializeCustomKnowledgeRepository, replaceAllCustomKnowledge, createLearnedKnowledgeReviewProposal, getAllLearnedKnowledge, getLearnedKnowledgeCount, getLearnedKnowledgePage, getLearnedKnowledgeVersions, getPendingLearnedKnowledgeReviews, initializeLearnedKnowledgeRepository, removeLearnedKnowledgeRecord, replaceAllLearnedKnowledge, resolveLearnedKnowledgeReview, saveLearnedKnowledgeRecord } from './infrastructure/database/repositories.js';
 import { createKnowledgeSearchClient } from './infrastructure/workers/workerClients.js';
@@ -142,6 +142,86 @@ async function withAbortOnKnowledgePut(run: () => Promise<void>) {
     await run();
   } finally {
     prototype.put = originalPut;
+  }
+}
+
+async function resetDeviceKnowledgeStores({
+  baseQaData = [],
+  baseSignature = 'test-sig',
+  customRecords = [],
+  learnedRecords = [],
+}: {
+  baseQaData?: Record<string, unknown>[];
+  baseSignature?: string;
+  customRecords?: Record<string, unknown>[];
+  learnedRecords?: Record<string, unknown>[];
+}) {
+  await deleteKnowledgeDatabase();
+  await initializeCustomKnowledgeRepository({ legacyEntries: [], baseSignature });
+  await initializeLearnedKnowledgeRepository({ legacyEntries: [] });
+  await replaceKnowledgeSource('bundled', baseQaData);
+  await replaceAllCustomKnowledge(customRecords);
+  await replaceAllLearnedKnowledge(learnedRecords);
+}
+
+async function withMockExportDownload(
+  run: (ctx: { getLastJson: () => string; clearLastJson: () => void }) => Promise<void>,
+) {
+  const previousWindow = (globalThis as Record<string, unknown>).window;
+  const previousDocument = (globalThis as Record<string, unknown>).document;
+  const originalBlob = globalThis.Blob;
+  const originalCreateObjectURL = globalThis.URL.createObjectURL;
+  const originalRevokeObjectURL = globalThis.URL.revokeObjectURL;
+  const localStorage = new MemoryStorage();
+  let lastJson = '';
+  let downloadSeq = 0;
+
+  (globalThis as Record<string, unknown>).window = {
+    confirm: () => true,
+    setTimeout: () => 0,
+    localStorage,
+  };
+  (globalThis as Record<string, unknown>).document = {
+    createElement: () => ({ href: '', download: '', click: () => {}, remove: () => {} }),
+    body: { appendChild: () => {} },
+  };
+  globalThis.URL.createObjectURL = ((blob: { __text?: string }) => {
+    lastJson = blob?.__text ?? '';
+    downloadSeq += 1;
+    return `blob:test-${downloadSeq}`;
+  }) as typeof URL.createObjectURL;
+  globalThis.URL.revokeObjectURL = (() => {}) as typeof URL.revokeObjectURL;
+  globalThis.Blob = class MockBlob {
+    __text: string;
+    constructor(parts: BlobPart[]) {
+      this.__text = parts.map((part) => String(part)).join('');
+    }
+    text() {
+      return Promise.resolve(this.__text);
+    }
+  } as unknown as typeof Blob;
+
+  try {
+    await run({
+      getLastJson: () => lastJson,
+      clearLastJson: () => {
+        lastJson = '';
+      },
+    });
+  } finally {
+    globalThis.Blob = originalBlob;
+    globalThis.URL.createObjectURL = originalCreateObjectURL;
+    globalThis.URL.revokeObjectURL = originalRevokeObjectURL;
+    if (previousWindow === undefined) {
+      delete (globalThis as Record<string, unknown>).window;
+    } else {
+      (globalThis as Record<string, unknown>).window = previousWindow;
+    }
+    if (previousDocument === undefined) {
+      delete (globalThis as Record<string, unknown>).document;
+    } else {
+      (globalThis as Record<string, unknown>).document = previousDocument;
+    }
   }
 }
 
@@ -1133,7 +1213,6 @@ test('rejects duplicate records during snapshot staging without changing active 
   assert.equal((await searchKnowledgeCandidates('Dữ liệu đang dùng')).length, 1);
 });
 
-
 test('cleans abandoned receiving sessions but preserves validated staged restores', async () => {
   const database = await openKnowledgeDatabase();
   const transaction = database.transaction(
@@ -1197,7 +1276,6 @@ test('cleans abandoned receiving sessions but preserves validated staged restore
   assert.equal(committedStaging, undefined);
 });
 
-
 test('keeps the active database unchanged when staging hits a quota error', async () => {
   await putKnowledgeRecords([
     { id: 'live', question: 'Dữ liệu đang hoạt động', answer: 'Phải được giữ nguyên.' },
@@ -1212,7 +1290,6 @@ test('keeps the active database unchanged when staging hits a quota error', asyn
   assert.equal(await countKnowledgeRecords(), 1);
   assert.equal((await searchKnowledgeCandidates('Dữ liệu đang hoạt động')).length, 1);
 });
-
 
 test('rolls back the active-store swap when the commit transaction is interrupted', async () => {
   await putKnowledgeRecords([
@@ -2011,7 +2088,6 @@ test('limits indexed duplicate candidates to the requested knowledge source', as
   ]);
 });
 
-
 test('paginates by stable source-scoped ID cursor without duplicates or skipped records', async () => {
   await putKnowledgeRecords([
     { id: 'a', question: 'Kiến thức A', answer: 'Nội dung A' },
@@ -2069,7 +2145,6 @@ test('rejects invalid page cursors and page sizes', async () => {
   );
 });
 
-
 test('uses the token index for answer-text search and stable filtered pagination', async () => {
   await putKnowledgeRecords([
     { id: 'a', question: 'Câu hỏi thứ nhất', answer: 'Nội dung về phanh ABS an toàn.' },
@@ -2094,7 +2169,6 @@ test('uses the token index for answer-text search and stable filtered pagination
   assert.deepEqual(second.records.map((record) => record.id), ['c']);
   assert.equal(second.hasMore, false);
 });
-
 
 test('performs local offline vector similarity retrieval from the indexed vector-key postings', async () => {
   await putKnowledgeRecords([
@@ -2537,7 +2611,6 @@ test('custom knowledge can be saved, loaded, imported, and merged by id', () => 
   assert.equal(storage.getItem(CUSTOM_KNOWLEDGE_KEY), JSON.stringify([original]));
 });
 
-
 test('malformed saved chat history is not overwritten during initialization', () => {
   const storage = createMemoryStorage();
   storage.setItem(CHAT_STORAGE_KEY, 'not json');
@@ -2678,8 +2751,9 @@ test('learned and unknown questions persist without duplicate unknown records', 
   assert.equal(clearLearnedKnowledge(storage), true);
   assert.deepEqual(loadLearnedKnowledge(storage), []);
 });
+
 test('smart export preserves root schema and reports conflicting answers', () => {
-  const learned = [{id:'learn1',question:'What is the English alphabet?',keywords:['english alphabet'],answer:'Câu trả lời khác'}];
+  const learned = [{ id: 'learn1', question: 'What is the English alphabet?', keywords: ['english alphabet'], answer: 'Câu trả lời khác' }];
   const report = createKnowledgeExportReport(demiKnowledgeData, learned);
   assert.deepEqual(Object.keys(report.data), Object.keys(demiKnowledgeData));
   assert.deepEqual(report.data.legalSources, demiKnowledgeData.legalSources);
@@ -2688,115 +2762,116 @@ test('smart export preserves root schema and reports conflicting answers', () =>
 });
 
 test('semantic duplicate detection matches paraphrases and separates unrelated topics', () => {
- const a={question:'How do I explain an algorithm?'};
- const b={question:'Explain an algorithm in simple steps?'};
- const unrelated={question:'How can I improve my writing?'};
- assert.equal(semanticDuplicate(a,b),true);
- assert.equal(semanticDuplicate(a,unrelated),false);
+  const a = { question: 'How do I explain an algorithm?' };
+  const b = { question: 'Explain an algorithm in simple steps?' };
+  const unrelated = { question: 'How can I improve my writing?' };
+  assert.equal(semanticDuplicate(a, b), true);
+  assert.equal(semanticDuplicate(a, unrelated), false);
 });
+
 test('export conflict resolution lets the user keep either answer', () => {
- const learned=[{id:'learn-x',question:'What is the English alphabet?',keywords:['english alphabet'],answer:'A different definition.'}];
- assert.equal(semanticDuplicate({question:'What is the English alphabet?'},{question:'English alphabet'}),true);
- const report=createKnowledgeExportReport(demiKnowledgeData,learned);
- assert.ok(report.conflicts.length>0);
- const existing=resolveKnowledgeExportConflicts(demiKnowledgeData,learned,['keep_existing']);
- assert.equal(existing.conflicts.length,0);
- const replacement=resolveKnowledgeExportConflicts(demiKnowledgeData,learned,report.conflicts.map(()=>'keep_learned'));
- assert.equal(replacement.conflicts.length,0);
+  const learned = [{ id: 'learn-x', question: 'What is the English alphabet?', keywords: ['english alphabet'], answer: 'A different definition.' }];
+  assert.equal(semanticDuplicate({ question: 'What is the English alphabet?' }, { question: 'English alphabet' }), true);
+  const report = createKnowledgeExportReport(demiKnowledgeData, learned);
+  assert.ok(report.conflicts.length > 0);
+  const existing = resolveKnowledgeExportConflicts(demiKnowledgeData, learned, ['keep_existing']);
+  assert.equal(existing.conflicts.length, 0);
+  const replacement = resolveKnowledgeExportConflicts(demiKnowledgeData, learned, report.conflicts.map(() => 'keep_learned'));
+  assert.equal(replacement.conflicts.length, 0);
 });
+
 test('keep learned replaces the old answer instead of exporting both answers', () => {
- const base = {
-  ...demiKnowledgeData,
-  qaData: [{ id: 'stable-id', keywords: ['What is a test algorithm?'], answer: 'Old answer.' }],
- };
- const learned = [{
-  id: 'learned-new-id',
-  question: 'What is a test algorithm?',
-  keywords: ['test algorithm'],
-  answer: 'User selected answer.',
- }];
- const report = createKnowledgeExportReport(base, learned);
- assert.equal(report.conflicts.length, 1);
- const resolved = resolveKnowledgeExportConflicts(base, learned, ['keep_learned']);
- assert.equal(resolved.conflicts.length, 0);
- assert.equal(resolved.data.qaData.length, 1);
- assert.equal(resolved.data.qaData[0].id, 'stable-id');
- assert.equal(resolved.data.qaData[0].answer, 'User selected answer.');
- assert.equal(resolved.resolutions[0].previousAnswer, 'Old answer.');
+  const base = {
+    ...demiKnowledgeData,
+    qaData: [{ id: 'stable-id', keywords: ['What is a test algorithm?'], answer: 'Old answer.' }],
+  };
+  const learned = [{
+    id: 'learned-new-id',
+    question: 'What is a test algorithm?',
+    keywords: ['test algorithm'],
+    answer: 'User selected answer.',
+  }];
+  const report = createKnowledgeExportReport(base, learned);
+  assert.equal(report.conflicts.length, 1);
+  const resolved = resolveKnowledgeExportConflicts(base, learned, ['keep_learned']);
+  assert.equal(resolved.conflicts.length, 0);
+  assert.equal(resolved.data.qaData.length, 1);
+  assert.equal(resolved.data.qaData[0].id, 'stable-id');
+  assert.equal(resolved.data.qaData[0].answer, 'User selected answer.');
+  assert.equal(resolved.resolutions[0].previousAnswer, 'Old answer.');
 });
 
 test('same-ID imported answer override is applied without reopening a conflict', () => {
- const base = {
-  ...demiKnowledgeData,
-  qaData: [{ id: 'portable-id', keywords: ['What is portable verification?'], answer: 'Old answer.' }],
- };
- const imported = [{
-  id: 'portable-id',
-  question: 'What is portable verification?',
-  keywords: ['portable verification'],
-  answer: 'Verified selected answer.',
- }];
- const report = createKnowledgeExportReport(base, imported);
- assert.equal(report.conflicts.length, 0);
- assert.equal(report.data.qaData.length, 1);
- assert.equal(report.data.qaData[0].answer, 'Verified selected answer.');
- assert.equal(report.resolutions.length, 1);
+  const base = {
+    ...demiKnowledgeData,
+    qaData: [{ id: 'portable-id', keywords: ['What is portable verification?'], answer: 'Old answer.' }],
+  };
+  const imported = [{
+    id: 'portable-id',
+    question: 'What is portable verification?',
+    keywords: ['portable verification'],
+    answer: 'Verified selected answer.',
+  }];
+  const report = createKnowledgeExportReport(base, imported);
+  assert.equal(report.conflicts.length, 0);
+  assert.equal(report.data.qaData.length, 1);
+  assert.equal(report.data.qaData[0].answer, 'Verified selected answer.');
+  assert.equal(report.resolutions.length, 1);
 });
 
 test('knowledge export resolution metadata verifies cross-device content and rejects tampering', async () => {
- const base = {
-  ...demiKnowledgeData,
-  qaData: [{ id: 'verified-id', keywords: ['What is verified export?'], answer: 'Previous answer.' }],
- };
- const learned = [{
-  id: 'different-learned-id',
-  question: 'What is verified export?',
-  keywords: ['verified export'],
-  answer: 'Selected answer.',
- }];
- const report = resolveKnowledgeExportConflicts(base, learned, ['keep_learned']);
- const exported = await createVerifiedKnowledgeExport(report.data, report.resolutions);
- const verified = await verifyKnowledgeExportResolution(exported);
- assert.equal(verified.verified, true);
- assert.equal(verified.resolutions[0].selectedAnswer, 'Selected answer.');
- const tampered = {
-  ...exported,
-  qaData: exported.qaData.map((item: { id: string, keywords: string[], answer: string }) => ({ ...item, answer: 'Tampered answer.' })),
- };
- await assert.rejects(verifyKnowledgeExportResolution(tampered), /không khớp|không hợp lệ/);
+  const base = {
+    ...demiKnowledgeData,
+    qaData: [{ id: 'verified-id', keywords: ['What is verified export?'], answer: 'Previous answer.' }],
+  };
+  const learned = [{
+    id: 'different-learned-id',
+    question: 'What is verified export?',
+    keywords: ['verified export'],
+    answer: 'Selected answer.',
+  }];
+  const report = resolveKnowledgeExportConflicts(base, learned, ['keep_learned']);
+  const exported = await createVerifiedKnowledgeExport(report.data, report.resolutions);
+  const verified = await verifyKnowledgeExportResolution(exported);
+  assert.equal(verified.verified, true);
+  assert.equal(verified.resolutions[0].selectedAnswer, 'Selected answer.');
+  const tampered = {
+    ...exported,
+    qaData: exported.qaData.map((item: { id: string, keywords: string[], answer: string }) => ({ ...item, answer: 'Tampered answer.' })),
+  };
+  await assert.rejects(verifyKnowledgeExportResolution(tampered), /không khớp|không hợp lệ/);
 
- for (const choice of ['keep_existing', 'skip']) {
-  const decision = resolveKnowledgeExportConflicts(base, learned, [choice]);
-  const portable = await createVerifiedKnowledgeExport(decision.data, decision.resolutions);
-  const restored = await verifyKnowledgeExportResolution(portable);
-  assert.equal(restored.resolutions[0].action, choice);
- }
+  for (const choice of ['keep_existing', 'skip']) {
+    const decision = resolveKnowledgeExportConflicts(base, learned, [choice]);
+    const portable = await createVerifiedKnowledgeExport(decision.data, decision.resolutions);
+    const restored = await verifyKnowledgeExportResolution(portable);
+    assert.equal(restored.resolutions[0].action, choice);
+  }
 });
 
 test('learning snapshots can restore learned, unknown and history data', () => {
- const storage=createMemoryStorage();
- saveLearnedKnowledge([{id:'one',question:'Câu hỏi?',answer:'Câu trả lời',keywords:[]}],storage);
- recordUnknownQuestion('Câu chưa biết?',storage);
- recordLearningHistory({action:'learn',question:'Câu hỏi?'},storage);
- const snapshot=createLearningSnapshot(storage);
- saveLearnedKnowledge([],storage);
- assert.equal(restoreLearningSnapshot(snapshot,storage),true);
- assert.equal(loadLearnedKnowledge(storage).length,1);
- assert.equal(loadUnknownQuestions(storage).length,1);
- assert.equal(loadLearningHistory(storage).length,1);
+  const storage = createMemoryStorage();
+  saveLearnedKnowledge([{ id: 'one', question: 'Câu hỏi?', answer: 'Câu trả lời', keywords: [] }], storage);
+  recordUnknownQuestion('Câu chưa biết?', storage);
+  recordLearningHistory({ action: 'learn', question: 'Câu hỏi?' }, storage);
+  const snapshot = createLearningSnapshot(storage);
+  saveLearnedKnowledge([], storage);
+  assert.equal(restoreLearningSnapshot(snapshot, storage), true);
+  assert.equal(loadLearnedKnowledge(storage).length, 1);
+  assert.equal(loadUnknownQuestions(storage).length, 1);
+  assert.equal(loadLearningHistory(storage).length, 1);
 });
+
 test('malformed localStorage values are handled safely', () => {
- const storage=createMemoryStorage();
- storage.setItem('custom_learned','not json');
- storage.setItem('custom_unknown_questions','{}');
- assert.deepEqual(loadLearnedKnowledge(storage),[]);
- assert.deepEqual(loadUnknownQuestions(storage),[]);
- assert.equal(saveLearnedKnowledge([{id:'ok',question:'Q?',answer:'A'}],storage),false);
- assert.equal(storage.getItem('custom_learned'),'not json');
- assert.equal(storage.getItem('custom_unknown_questions'),'{}');
+  const storage = createMemoryStorage();
+  storage.setItem('custom_learned', 'not json');
+  storage.setItem('custom_unknown_questions', '{}');
+  assert.deepEqual(loadLearnedKnowledge(storage), []);
+  assert.deepEqual(loadUnknownQuestions(storage), []);
+  assert.equal(saveLearnedKnowledge([{ id: 'ok', question: 'Q?', answer: 'A' }], storage), false);
+  assert.equal(storage.getItem('custom_learned'), 'not json');
+  assert.equal(storage.getItem('custom_unknown_questions'), '{}');
 });
-
-
 
 test('ID-based legacy merge preserves fields not present in an incoming update', () => {
   const original = {
@@ -2816,7 +2891,6 @@ test('ID-based legacy merge preserves fields not present in an incoming update',
   assert.equal(merged[0].answer, 'Câu trả lời cập nhật');
   assert.equal(merged[0].legalNote, original.legalNote);
 });
-
 
 test('choosing a learned answer preserves the original knowledge entry', () => {
   const base = {
@@ -2854,7 +2928,6 @@ test('choosing a learned answer preserves the original knowledge entry', () => {
   assert.equal(resolved.data.qaData[0].sourceNote, base.qaData[0].sourceNote);
 });
 
-
 test('rejects learned entries that are not approved', () => {
   const storage = createMemoryStorage();
   assert.equal(
@@ -2868,7 +2941,6 @@ test('rejects learned entries that are not approved', () => {
   );
   assert.deepEqual(loadLearnedKnowledge(storage), []);
 });
-
 
 test('rejects malformed legal source URLs and effective dates on JSON import', () => {
   const source = {
@@ -2897,7 +2969,6 @@ test('rejects malformed legal source URLs and effective dates on JSON import', (
   };
   assert.throws(() => parseKnowledgeFile(JSON.stringify(badDate)), /ngày hiệu lực/);
 });
-
 
 test('learning settings persist the lifetime learning counter and protect malformed data', () => {
   const storage = createMemoryStorage();
@@ -3015,7 +3086,6 @@ test('snapshot restore rolls back earlier writes when a later localStorage write
   assert.deepEqual(loadLearningHistory(backing), [{ action: 'old' }]);
 });
 
-
 test('delete one learning history entry without changing learned or unknown data', () => {
   const storage = createMemoryStorage();
   const learned = [{ id: 'keep', question: 'Câu hỏi?', answer: 'Trả lời', keywords: [] }];
@@ -3057,7 +3127,6 @@ test('clearing learned data preserves prior history so the clear action can be u
   assert.equal(restoreLearningSnapshot(before, storage), true);
   assert.equal(loadLearnedKnowledge(storage).length, 1);
 });
-
 
 test('full backup exports all offline data in one versioned JSON and restores it', () => {
   const storage = createMemoryStorage();
@@ -3221,7 +3290,6 @@ test('full backup restore rolls back all earlier storage writes on quota failure
   assert.equal(loadChatHistory(backing)[0].id, 'old-chat');
   assert.equal(loadCustomKnowledge(backing)[0].id, 'old-custom');
 });
-
 
 test('legacy storage and backup validation no longer truncate learned/custom data at 1000/500 entries', () => {
   const storage = createMemoryStorage();
@@ -3546,7 +3614,6 @@ test('full backup filters corrupted records and warns on malformed JSON inside d
 });
 });
 
-
 // Generation indexing invariants are kept in the main Node test suite.
 
 test('generation normalization preserves v13 pack identity and trimmed aliases', () => {
@@ -3640,7 +3707,6 @@ test('returns the exact compound key for record-scoped cleanup', () => {
     recordId: 'pack:record',
   }), ['g1', 'pack', 'pack:record']);
 });
-
 
 test('creates generation-scoped stores and record cleanup indexes in IndexedDB', async () => {
   const databaseName = `demi-generation-schema-${Date.now()}-${Math.random()}`;
@@ -3737,7 +3803,6 @@ test('rejects an incompatible pre-existing generation store instead of silently 
     deletion.onblocked = () => reject(new Error('Invalid schema test database deletion was blocked.'));
   });
 });
-
 
 test('generation lifecycle activates, rolls back, and deletes only inactive generations', async () => {
   const databaseName = `demi-generation-lifecycle-${Date.now()}-${Math.random()}`;
@@ -4795,8 +4860,6 @@ test('generation repository isolates version history and review proposals by gen
   }
 });
 
-
-
 test('generation repository pages and merges history without crossing generation boundaries', async () => {
   const databaseName = `demi-generation-history-pages-${Date.now()}-${Math.random()}`;
   const request = indexedDB.open(databaseName, 1);
@@ -5175,7 +5238,6 @@ test('generation repository rejects duplicate identities within one write batch'
   }
 });
 
-
 // Lazy-loading checks share the main Node test suite to keep repository files lean.
 const modules = [
   './infrastructure/workers/llm.worker.js',
@@ -5208,7 +5270,6 @@ for (const path of modules) {
     );
   });
 }
-
 
 test('uses the pinned Qwen 2.5 0.5B Instruct ONNX model and removes legacy models completely', async () => {
   const catalog = await readFile(new URL('./engines/llm/modelCatalog.js', import.meta.url), 'utf8');
@@ -5889,13 +5950,16 @@ test('cross-device Import/Export syncs user deleteOld choices, handles repeated 
     ],
   };
 
-  const resetStoresForDevice = async (customRecords: Record<string, unknown>[], learnedRecords: Record<string, unknown>[]) => {
-    await deleteKnowledgeDatabase();
-    await initializeCustomKnowledgeRepository({ legacyEntries: [], baseSignature: 'dev-sig' });
-    await initializeLearnedKnowledgeRepository({ legacyEntries: [] });
-    await replaceKnowledgeSource('bundled', base.qaData);
-    await replaceAllCustomKnowledge(customRecords);
-    await replaceAllLearnedKnowledge(learnedRecords);
+  const resetStoresForDevice = async (
+    customRecords: Record<string, unknown>[],
+    learnedRecords: Record<string, unknown>[],
+  ) => {
+    await resetDeviceKnowledgeStores({
+      baseQaData: base.qaData,
+      baseSignature: 'dev-sig',
+      customRecords,
+      learnedRecords,
+    });
     await setKnowledgeMetadata('knowledge-export-resolutions-v1', { keepExisting: [] });
   };
 
@@ -5920,57 +5984,8 @@ test('cross-device Import/Export syncs user deleteOld choices, handles repeated 
   const repliesA: string[] = [];
   let refreshedOnA = 0;
   let exportReviewA: any = null;
-  const previousWindow = (globalThis as Record<string, unknown>).window;
-  const previousDocument = (globalThis as Record<string, unknown>).document;
-  const downloadedPayloads: string[] = [];
 
-  const storeMap = new Map<string, string>();
-  const memoryStorage = {
-    getItem: (key: string) => storeMap.get(key) ?? null,
-    setItem: (key: string, value: string) => { storeMap.set(key, String(value)); },
-    removeItem: (key: string) => { storeMap.delete(key); },
-  };
-  (globalThis as Record<string, unknown>).window = {
-    confirm: () => true,
-    setTimeout: () => 0,
-    localStorage: memoryStorage,
-  };
-  (globalThis as Record<string, unknown>).document = {
-    createElement: () => {
-      const anchor = {
-        href: '',
-        download: '',
-        click: () => {
-          const blob = anchor.__blob;
-          if (blob) downloadedPayloads.push(blob);
-        },
-        remove: () => {},
-      } as any;
-      return anchor;
-    },
-    body: { appendChild: () => {} },
-  };
-  const originalBlob = globalThis.Blob;
-  const originalCreateObjectURL = globalThis.URL.createObjectURL;
-  const originalRevokeObjectURL = globalThis.URL.revokeObjectURL;
-  globalThis.URL.createObjectURL = ((blob: any) => {
-    const text = blob.__text;
-    const url = `blob:test-${downloadedPayloads.length}`;
-    (globalThis as any).__lastExportJson = text;
-    return url;
-  }) as any;
-  globalThis.URL.revokeObjectURL = (() => {}) as any;
-  globalThis.Blob = class MockBlob {
-    __text: string;
-    constructor(parts: string[]) {
-      this.__text = parts.join('');
-    }
-    text() {
-      return Promise.resolve(this.__text);
-    }
-  } as any;
-
-  try {
+  await withMockExportDownload(async ({ getLastJson }) => {
     const controllerA = createKnowledgeController({
       knowledgeData: base,
       baseDataSignature: 'dev-sig',
@@ -5992,7 +6007,7 @@ test('cross-device Import/Export syncs user deleteOld choices, handles repeated 
       'keep_existing',
     ]);
     assert.ok(refreshedOnA >= 1);
-    const exportedJson = (globalThis as any).__lastExportJson as string;
+    const exportedJson = getLastJson();
     assert.ok(exportedJson);
     const exportedObj = JSON.parse(exportedJson);
     assert.equal(exportedObj.qaData.some((item: { id: string }) => item.id === 'law-helmet'), false);
@@ -6039,10 +6054,13 @@ test('cross-device Import/Export syncs user deleteOld choices, handles repeated 
     });
 
     const importFile = { size: exportedJson.length, text: async () => exportedJson };
-    const importEvent = { currentTarget: { files: [importFile], value: 'chosen.json' } };
-    await controllerB.handleKnowledgeImport(importEvent);
+    await controllerB.handleKnowledgeImport({
+      currentTarget: { files: [importFile], value: 'chosen.json' },
+    });
     // Repeated import must remain idempotent
-    await controllerB.handleKnowledgeImport({ currentTarget: { files: [importFile], value: 'chosen.json' } });
+    await controllerB.handleKnowledgeImport({
+      currentTarget: { files: [importFile], value: 'chosen.json' },
+    });
 
     assert.ok(refreshedOnB >= 1);
     const customOnB = await getAllCustomKnowledge();
@@ -6066,7 +6084,7 @@ test('cross-device Import/Export syncs user deleteOld choices, handles repeated 
           answer: 'Vượt đèn đỏ phạt 4 - 6 triệu đồng.',
           status: 'approved',
         },
-      ]
+      ],
     );
 
     const originalStoreDelete = IDBObjectStore.prototype.delete;
@@ -6126,15 +6144,7 @@ test('cross-device Import/Export syncs user deleteOld choices, handles repeated 
     });
     const customAfterLegacy = await getAllCustomKnowledge();
     assert.equal(customAfterLegacy.some((item) => item.id === 'legacy-imported'), true);
-  } finally {
-    globalThis.Blob = originalBlob;
-    globalThis.URL.createObjectURL = originalCreateObjectURL;
-    globalThis.URL.revokeObjectURL = originalRevokeObjectURL;
-    if (previousWindow === undefined) delete (globalThis as Record<string, unknown>).window;
-    else (globalThis as Record<string, unknown>).window = previousWindow;
-    if (previousDocument === undefined) delete (globalThis as Record<string, unknown>).document;
-    else (globalThis as Record<string, unknown>).document = previousDocument;
-  }
+  });
 });
 
 test('high-speed export handles 400 and 1000 learned questions quickly with progress, cancellation, and conflict resolution parity', async () => {
@@ -6535,55 +6545,21 @@ test('replace + deleteOld overwrites record keeping old ID in JSON and removes o
     ],
   };
 
-  await deleteKnowledgeDatabase();
-  await initializeCustomKnowledgeRepository({ legacyEntries: [], baseSignature: 'replace-sig' });
-  await initializeLearnedKnowledgeRepository({ legacyEntries: [] });
-  await replaceKnowledgeSource('bundled', base.qaData);
-  await replaceAllCustomKnowledge([]);
-  await replaceAllLearnedKnowledge([
-    {
-      id: 'learn_helmet_new',
-      question: 'Xe máy không đội mũ bảo hiểm bị phạt bao nhiêu?',
-      keywords: ['xe máy', 'không đội mũ bảo hiểm'],
-      answer: 'Mức phạt mới 400.000 - 600.000 đồng.',
-      status: 'approved',
-    },
-  ]);
+  await resetDeviceKnowledgeStores({
+    baseQaData: base.qaData,
+    baseSignature: 'replace-sig',
+    learnedRecords: [
+      {
+        id: 'learn_helmet_new',
+        question: 'Xe máy không đội mũ bảo hiểm bị phạt bao nhiêu?',
+        keywords: ['xe máy', 'không đội mũ bảo hiểm'],
+        answer: 'Mức phạt mới 400.000 - 600.000 đồng.',
+        status: 'approved',
+      },
+    ],
+  });
 
-  const previousWindow = (globalThis as Record<string, unknown>).window;
-  const previousDocument = (globalThis as Record<string, unknown>).document;
-  const storeMap = new Map<string, string>();
-  const memoryStorage = {
-    getItem: (key: string) => storeMap.get(key) ?? null,
-    setItem: (key: string, value: string) => { storeMap.set(key, String(value)); },
-    removeItem: (key: string) => { storeMap.delete(key); },
-  };
-  (globalThis as Record<string, unknown>).window = {
-    confirm: () => true,
-    setTimeout: () => 0,
-    localStorage: memoryStorage,
-  };
-  (globalThis as Record<string, unknown>).document = {
-    createElement: () => ({ href: '', download: '', click: () => {}, remove: () => {} }),
-    body: { appendChild: () => {} },
-  };
-  const originalBlob = globalThis.Blob;
-  const originalCreateObjectURL = globalThis.URL.createObjectURL;
-  const originalRevokeObjectURL = globalThis.URL.revokeObjectURL;
-  let exportedJson = '';
-  globalThis.URL.createObjectURL = ((blob: any) => {
-    exportedJson = blob.__text;
-    return 'blob:replace-test';
-  }) as any;
-  globalThis.URL.revokeObjectURL = (() => {}) as any;
-  globalThis.Blob = class MockBlob {
-    __text: string;
-    constructor(parts: string[]) {
-      this.__text = parts.join('');
-    }
-  } as any;
-
-  try {
+  await withMockExportDownload(async ({ getLastJson }) => {
     let exportReview: any = null;
     const controllerA = createKnowledgeController({
       knowledgeData: base,
@@ -6600,6 +6576,7 @@ test('replace + deleteOld overwrites record keeping old ID in JSON and removes o
     assert.equal(exportReview?.conflicts?.length, 1);
 
     await controllerA.resolveExport([{ action: 'replace', deleteOld: true }]);
+    const exportedJson = getLastJson();
     assert.ok(exportedJson);
     const parsedExport = JSON.parse(exportedJson);
     assert.equal(parsedExport.qaData.length, 1);
@@ -6618,20 +6595,19 @@ test('replace + deleteOld overwrites record keeping old ID in JSON and removes o
     assert.equal(customOnA[0].answer, 'Mức phạt mới 400.000 - 600.000 đồng.');
 
     // Re-importing on Device B removes old bundled/learned records and keeps overwritten record
-    await deleteKnowledgeDatabase();
-    await initializeCustomKnowledgeRepository({ legacyEntries: [], baseSignature: 'replace-sig' });
-    await initializeLearnedKnowledgeRepository({ legacyEntries: [] });
-    await replaceKnowledgeSource('bundled', base.qaData);
-    await replaceAllCustomKnowledge([]);
-    await replaceAllLearnedKnowledge([
-      {
-        id: 'learn_device_b_old',
-        question: 'Xe máy không đội mũ bảo hiểm bị phạt bao nhiêu?',
-        keywords: ['xe máy'],
-        answer: 'Mức phạt cũ 200.000 đồng.',
-        status: 'approved',
-      },
-    ]);
+    await resetDeviceKnowledgeStores({
+      baseQaData: base.qaData,
+      baseSignature: 'replace-sig',
+      learnedRecords: [
+        {
+          id: 'learn_device_b_old',
+          question: 'Xe máy không đội mũ bảo hiểm bị phạt bao nhiêu?',
+          keywords: ['xe máy'],
+          answer: 'Mức phạt cũ 200.000 đồng.',
+          status: 'approved',
+        },
+      ],
+    });
 
     const controllerB = createKnowledgeController({
       knowledgeData: base,
@@ -6658,15 +6634,7 @@ test('replace + deleteOld overwrites record keeping old ID in JSON and removes o
     assert.equal(customOnB.length, 1);
     assert.equal(customOnB[0].id, 'law-helmet');
     assert.equal(customOnB[0].answer, 'Mức phạt mới 400.000 - 600.000 đồng.');
-  } finally {
-    globalThis.Blob = originalBlob;
-    globalThis.URL.createObjectURL = originalCreateObjectURL;
-    globalThis.URL.revokeObjectURL = originalRevokeObjectURL;
-    if (previousWindow === undefined) delete (globalThis as Record<string, unknown>).window;
-    else (globalThis as Record<string, unknown>).window = previousWindow;
-    if (previousDocument === undefined) delete (globalThis as Record<string, unknown>).document;
-    else (globalThis as Record<string, unknown>).document = previousDocument;
-  }
+  });
 });
 
 test('handles special-char-only, whitespace-only, >120-char questions, empty keywords, and missing-field JSON safely', async () => {
@@ -6765,6 +6733,634 @@ test('handles special-char-only, whitespace-only, >120-char questions, empty key
     }),
     /sai cấu trúc/,
   );
+});
+
+test('verified and conflictResolution metadata default cleanly, drive putKnowledgeRecords replace/skip, and prevent re-conflicts across export/import', async () => {
+  await deleteKnowledgeDatabase();
+
+  // 1. normalizeKnowledgeRecord & normalizeGenerationRecord defaults and explicit preservation
+  const defaultNorm = normalizeKnowledgeRecord({
+    id: 'norm-default',
+    question: 'Câu hỏi mặc định?',
+    answer: 'Trả lời mặc định.',
+  }, 'learned');
+  assert.equal(defaultNorm.verified, false);
+  assert.equal(defaultNorm.conflictResolution, null);
+
+  const verifiedNorm = normalizeKnowledgeRecord({
+    id: 'norm-verified',
+    question: 'Câu hỏi đã xác minh?',
+    answer: 'Trả lời đã xác minh.',
+    verified: true,
+    conflictResolution: 'replace',
+  }, 'learned');
+  assert.equal(verifiedNorm.verified, true);
+  assert.equal(verifiedNorm.conflictResolution, 'replace');
+
+  const genDefault = normalizeGenerationRecord({
+    id: 'gen-default',
+    question: 'Câu hỏi generation mặc định?',
+    answer: 'Trả lời generation.',
+  }, 'custom');
+  assert.equal(genDefault.verified, false);
+  assert.equal(genDefault.conflictResolution, null);
+
+  // 2. putKnowledgeRecords honors verified + conflictResolution per record regardless of batch conflictPolicy
+  await putKnowledgeRecords([
+    {
+      id: 'rec-replace-me',
+      question: 'Câu hỏi 1?',
+      keywords: ['câu hỏi 1'],
+      answer: 'Bản cũ 1',
+    },
+    {
+      id: 'rec-keep-me',
+      question: 'Câu hỏi 2?',
+      keywords: ['câu hỏi 2'],
+      answer: 'Bản cũ 2',
+    },
+    {
+      id: 'rec-unverified-keep',
+      question: 'Câu hỏi 3?',
+      keywords: ['câu hỏi 3'],
+      answer: 'Bản cũ 3',
+    },
+  ], { source: 'custom', conflictPolicy: 'replace' });
+
+  const mixedResult = await putKnowledgeRecords([
+    {
+      id: 'rec-replace-me',
+      question: 'Câu hỏi 1?',
+      keywords: ['câu hỏi 1'],
+      answer: 'Bản mới đã xác minh',
+      verified: true,
+      conflictResolution: 'replace',
+    },
+    {
+      id: 'rec-keep-me',
+      question: 'Câu hỏi 2?',
+      keywords: ['câu hỏi 2'],
+      answer: 'Bản muốn ghi đè nhưng phải skip',
+      verified: true,
+      conflictResolution: 'keep_existing',
+    },
+    {
+      id: 'rec-new-verified-skip',
+      question: 'Câu hỏi mới chưa có?',
+      keywords: ['câu hỏi mới'],
+      answer: 'Bản mới chưa tồn tại nên vẫn ghi',
+      verified: true,
+      conflictResolution: 'skip',
+    },
+    {
+      id: 'rec-unverified-keep',
+      question: 'Câu hỏi 3?',
+      keywords: ['câu hỏi 3'],
+      answer: 'Bản chưa xác minh bị skip theo conflictPolicy',
+      verified: false,
+    },
+  ], { source: 'custom', conflictPolicy: 'skip' });
+
+  assert.equal(mixedResult.written, 2);
+  assert.equal(mixedResult.skipped, 2);
+
+  const afterMixed = await getKnowledgeRecordsByIds(
+    ['rec-replace-me', 'rec-keep-me', 'rec-new-verified-skip', 'rec-unverified-keep'],
+    { source: 'custom' },
+  );
+  const byId = new Map(afterMixed.map((item) => [item.id, item]));
+  assert.equal(byId.get('rec-replace-me')?.answer, 'Bản mới đã xác minh');
+  assert.equal(byId.get('rec-replace-me')?.verified, true);
+  assert.equal(byId.get('rec-replace-me')?.conflictResolution, 'replace');
+  assert.equal(byId.get('rec-keep-me')?.answer, 'Bản cũ 2');
+  assert.equal(byId.get('rec-new-verified-skip')?.answer, 'Bản mới chưa tồn tại nên vẫn ghi');
+  assert.equal(byId.get('rec-unverified-keep')?.answer, 'Bản cũ 3');
+
+  // Verify opposite batch conflictPolicy ('replace') still respects verified keep_existing/skip
+  const reversePolicyResult = await putKnowledgeRecords([
+    {
+      id: 'rec-keep-me',
+      question: 'Câu hỏi 2?',
+      keywords: ['câu hỏi 2'],
+      answer: 'Không được phép ghi đè vì keep_existing',
+      verified: true,
+      conflictResolution: 'keep_existing',
+    },
+    {
+      id: 'rec-unverified-keep',
+      question: 'Câu hỏi 3?',
+      keywords: ['câu hỏi 3'],
+      answer: 'Bản chưa xác minh được ghi đè theo policy replace',
+      verified: false,
+    },
+  ], { source: 'custom', conflictPolicy: 'replace' });
+  assert.equal(reversePolicyResult.written, 1);
+  assert.equal(reversePolicyResult.skipped, 1);
+
+  const afterReverse = await getKnowledgeRecordsByIds(['rec-keep-me', 'rec-unverified-keep'], { source: 'custom' });
+  const reverseById = new Map(afterReverse.map((item) => [item.id, item]));
+  assert.equal(reverseById.get('rec-keep-me')?.answer, 'Bản cũ 2');
+  assert.equal(reverseById.get('rec-unverified-keep')?.answer, 'Bản chưa xác minh được ghi đè theo policy replace');
+
+  // 3. Export conflict resolution stamps verified: true + conflictResolution and re-export skips conflict prompts
+  const base = {
+    suggestedQuestions: demiKnowledgeData.suggestedQuestions,
+    legalSources: demiKnowledgeData.legalSources,
+    qaData: [
+      {
+        id: 'base-1',
+        keywords: ['tốc độ tối đa trong đô thị'],
+        answer: '50-60 km/h tùy loại đường.',
+      },
+      {
+        id: 'base-2',
+        keywords: ['nồng độ cồn xe máy'],
+        answer: 'Cấm tuyệt đối khi điều khiển xe.',
+      },
+      {
+        id: 'base-3',
+        keywords: ['vượt đèn đỏ ô tô'],
+        answer: 'Phạt tiền theo nghị định hiện hành.',
+      },
+      {
+        id: 'base-4',
+        keywords: ['lái xe không bằng lái'],
+        answer: 'Phạt tiền và tạm giữ phương tiện.',
+      },
+    ],
+  };
+
+  const learnedForExport = [
+    {
+      id: 'learn-1',
+      question: 'Tốc độ tối đa trong đô thị là bao nhiêu?',
+      keywords: ['tốc độ tối đa trong đô thị'],
+      answer: 'Cập nhật mới: 50 km/h đường hai chiều.',
+    },
+    {
+      id: 'learn-2',
+      question: 'Nồng độ cồn xe máy phạt bao nhiêu?',
+      keywords: ['nồng độ cồn xe máy'],
+      answer: 'Phạt riêng theo mức độ vi phạm.',
+    },
+    {
+      id: 'learn-3',
+      question: 'Vượt đèn đỏ ô tô bị xử lý ra sao?',
+      keywords: ['vượt đèn đỏ ô tô'],
+      answer: 'Đề xuất khác cần giữ bản cũ.',
+    },
+    {
+      id: 'learn-4',
+      question: 'Lái xe không bằng lái bị phạt sao?',
+      keywords: ['lái xe không bằng lái'],
+      answer: 'Đề xuất bị bỏ qua.',
+    },
+  ];
+
+  const initialReport = createKnowledgeExportReport(base, learnedForExport);
+  assert.equal(initialReport.conflicts.length, 4);
+
+  const resolved = resolveKnowledgeExportConflicts(
+    base,
+    learnedForExport,
+    ['replace', 'keep_separate', 'keep_existing', 'skip'],
+    initialReport,
+  );
+  assert.equal(resolved.conflicts.length, 0);
+
+  const exportedById = new Map<string, Record<string, any>>(
+    resolved.data.qaData.map((item: Record<string, any>) => [item.id, item]),
+  );
+  assert.equal(exportedById.get('base-1')?.verified, true);
+  assert.equal(exportedById.get('base-1')?.conflictResolution, 'replace');
+  assert.equal(exportedById.get('learn-2')?.verified, true);
+  assert.equal(exportedById.get('learn-2')?.conflictResolution, 'keep_separate');
+  assert.equal(exportedById.get('base-3')?.verified, true);
+  assert.equal(exportedById.get('base-3')?.conflictResolution, 'keep_existing');
+  assert.equal(exportedById.get('base-4')?.verified, true);
+  assert.equal(exportedById.get('base-4')?.conflictResolution, 'skip');
+
+  const signedExport = await createVerifiedKnowledgeExport(resolved.data, resolved.resolutions);
+  const verification = await verifyKnowledgeExportResolution(signedExport);
+  assert.equal(verification.verified, true);
+
+  // Simulate Machine B re-exporting verified entries vs an unverified conflicting entry
+  const machineBEntries = [
+    {
+      id: 'base-1',
+      question: 'Tốc độ tối đa trong đô thị?',
+      keywords: exportedById.get('base-1')!.keywords,
+      answer: exportedById.get('base-1')!.answer,
+      verified: true,
+      conflictResolution: 'replace',
+    },
+    {
+      id: 'base-3',
+      question: 'Vượt đèn đỏ ô tô bị xử lý ra sao?',
+      keywords: ['vượt đèn đỏ ô tô'],
+      answer: 'Đề xuất khác nhưng đã đánh dấu keep_existing.',
+      verified: true,
+      conflictResolution: 'keep_existing',
+    },
+    {
+      id: 'unverified-conflict',
+      question: 'Nồng độ cồn xe máy xử phạt thế nào?',
+      keywords: ['nồng độ cồn xe máy'],
+      answer: 'Bản chưa xác minh vẫn phải báo xung đột.',
+      verified: false,
+    },
+  ];
+
+  const reexportReport = createKnowledgeExportReport(base, machineBEntries);
+  assert.equal(reexportReport.conflicts.length, 1);
+  assert.equal(reexportReport.conflicts[0].entry.id, 'unverified-conflict');
+  const reexportById = new Map<string, Record<string, any>>(
+    reexportReport.data.qaData.map((item: Record<string, any>) => [item.id, item]),
+  );
+  assert.equal(reexportById.get('base-1')?.answer, 'Cập nhật mới: 50 km/h đường hai chiều.');
+  assert.equal(reexportById.get('base-1')?.verified, true);
+  assert.equal(reexportById.get('base-3')?.answer, 'Phạt tiền theo nghị định hiện hành.');
+  assert.equal(reexportById.get('base-3')?.verified, true);
+  assert.equal(reexportById.get('base-3')?.conflictResolution, 'keep_existing');
+});
+
+test('verified JSON export stamps all qaData records (base, unconflicted /learn, and resolved conflicts) and preserves them across devices', async () => {
+  const base = {
+    ...demiKnowledgeData,
+    qaData: [
+      {
+        id: 'base-clean',
+        keywords: ['tốc độ tối đa xe máy'],
+        answer: 'Tốc độ theo quy định đường bộ.',
+      },
+      {
+        id: 'base-conflict',
+        keywords: ['vượt đèn vàng'],
+        answer: 'Phải dừng lại trước vạch dừng.',
+      },
+    ],
+  };
+
+  // 1. Conflict-free export via prepareVerifiedExportReport (e.g. only brand-new /learn entries)
+  const freshLearn = [
+    {
+      id: 'learn-brand-new',
+      question: 'Biển báo hình tam giác viền đỏ nền vàng là gì?',
+      keywords: ['biển báo nguy hiểm'],
+      answer: 'Là nhóm biển báo nguy hiểm.',
+      status: 'approved',
+    },
+  ];
+  const cleanPrepared = await prepareVerifiedExportReport(base, freshLearn);
+  assert.equal(cleanPrepared.report.conflicts.length, 0);
+  assert.ok(cleanPrepared.verifiedData);
+  assert.equal(cleanPrepared.verifiedData.qaData.length, 3);
+  for (const item of cleanPrepared.verifiedData.qaData as Array<Record<string, any>>) {
+    assert.equal(item.verified, true);
+    assert.equal(typeof item.conflictResolution, 'string');
+  }
+  const cleanById = new Map<string, Record<string, any>>(
+    cleanPrepared.verifiedData.qaData.map((item: Record<string, any>) => [item.id, item]),
+  );
+  assert.equal(cleanById.get('base-clean')?.conflictResolution, 'keep_existing');
+  assert.equal(cleanById.get('base-conflict')?.conflictResolution, 'keep_existing');
+  assert.equal(cleanById.get('learn-brand-new')?.conflictResolution, 'replace');
+
+  // 2. Export with both conflict + unconflicted /learn entry via resolveVerifiedExportReport
+  const mixedLearned = [
+    ...freshLearn,
+    {
+      id: 'learn-conflict-yellow',
+      question: 'Vượt đèn vàng bị phạt thế nào?',
+      keywords: ['vượt đèn vàng'],
+      answer: 'Vượt đèn vàng xử phạt như vượt đèn đỏ nếu không kịp dừng an toàn.',
+      status: 'approved',
+    },
+  ];
+  const initial = await prepareVerifiedExportReport(base, mixedLearned);
+  assert.equal(initial.report.conflicts.length, 1);
+  assert.equal(initial.verifiedData, null);
+
+  const resolved = await resolveVerifiedExportReport(
+    base,
+    mixedLearned,
+    ['replace'],
+    initial.report,
+  );
+  assert.ok(resolved.verifiedData);
+  const resolvedCheck = await verifyKnowledgeExportResolution(resolved.verifiedData);
+  assert.equal(resolvedCheck.verified, true);
+
+  const resolvedById = new Map<string, Record<string, any>>(
+    resolved.verifiedData.qaData.map((item: Record<string, any>) => [item.id, item]),
+  );
+  assert.equal(resolvedById.get('base-clean')?.verified, true);
+  assert.equal(resolvedById.get('base-clean')?.conflictResolution, 'keep_existing');
+  assert.equal(resolvedById.get('base-conflict')?.verified, true);
+  assert.equal(resolvedById.get('base-conflict')?.conflictResolution, 'replace');
+  assert.equal(resolvedById.get('learn-brand-new')?.verified, true);
+  assert.equal(resolvedById.get('learn-brand-new')?.conflictResolution, 'replace');
+
+  // 3. Full controller round-trip: Machine A Export -> Machine B Import -> Machine B Re-export (no conflict prompts)
+  await resetDeviceKnowledgeStores({
+    baseQaData: base.qaData,
+    baseSignature: 'verify-sig',
+    learnedRecords: mixedLearned,
+  });
+
+  await withMockExportDownload(async ({ getLastJson, clearLastJson }) => {
+    let reviewA: any = null;
+    const controllerA = createKnowledgeController({
+      knowledgeData: base,
+      baseDataSignature: 'verify-sig',
+      searchClientRef: { current: null },
+      indexReadyRef: { current: false },
+      setIsDataLoading: () => {},
+      setExportReview: (next: any) => { reviewA = next; },
+      setShowLearningManager: () => {},
+      appendBotReply: () => {},
+      refreshLearnedKnowledge: async () => {},
+    });
+
+    await controllerA.exportKnowledge();
+    assert.equal(reviewA?.conflicts?.length, 1);
+
+    await controllerA.resolveExport(['replace']);
+    const exportA = getLastJson();
+    assert.ok(exportA.length > 0);
+    const parsedExportA = JSON.parse(exportA);
+    assert.ok(parsedExportA.qaData.every((item: Record<string, any>) =>
+      item.verified === true && typeof item.conflictResolution === 'string' && item.conflictResolution.length > 0
+    ));
+
+    // Same machine re-export without deleteOld must NOT re-prompt conflict
+    reviewA = null;
+    clearLastJson();
+    await controllerA.exportKnowledge();
+    assert.equal(reviewA, null);
+    assert.ok(getLastJson().length > 0);
+
+    // Machine B fresh DB imports Machine A's exported JSON and re-exports cleanly
+    await resetDeviceKnowledgeStores({
+      baseQaData: base.qaData,
+      baseSignature: 'verify-sig',
+    });
+
+    let reviewB: any = null;
+    const controllerB = createKnowledgeController({
+      knowledgeData: base,
+      baseDataSignature: 'verify-sig',
+      searchClientRef: { current: null },
+      indexReadyRef: { current: false },
+      setIsDataLoading: () => {},
+      setExportReview: (next: any) => { reviewB = next; },
+      setShowLearningManager: () => {},
+      appendBotReply: () => {},
+      refreshLearnedKnowledge: async () => {},
+    });
+
+    await controllerB.handleKnowledgeImport({
+      currentTarget: { files: [{ size: exportA.length, text: async () => exportA }], value: 'a.json' },
+    });
+
+    const customB = await getAllCustomKnowledge();
+    const overrideYellow = customB.find((item) => item.id === 'base-conflict');
+    assert.equal(overrideYellow?.verified, true);
+    assert.equal(overrideYellow?.conflictResolution, 'replace');
+
+    clearLastJson();
+    await controllerB.exportKnowledge();
+    assert.equal(reviewB, null);
+    const parsedExportB = JSON.parse(getLastJson());
+    assert.ok(parsedExportB.qaData.every((item: Record<string, any>) =>
+      item.verified === true && typeof item.conflictResolution === 'string' && item.conflictResolution.length > 0
+    ));
+  });
+});
+
+test('export checksum and demiResolution verify cleanly on immediate incognito import even when multiple resolutions touch the same recordId', async () => {
+  const base = {
+    ...demiKnowledgeData,
+    qaData: [
+      {
+        id: 'target-topic',
+        keywords: ['xử lý lỗi đoạn code'],
+        answer: 'Câu trả lời gốc.',
+      },
+      {
+        id: 'delete-target',
+        keywords: ['hướng dẫn viết email công việc'],
+        answer: 'Email gốc.',
+      },
+    ],
+  };
+
+  // Two learned entries matching target-topic + one matching delete-target
+  await resetDeviceKnowledgeStores({
+    baseQaData: base.qaData,
+    baseSignature: 'multi-conflict-sig',
+    learnedRecords: [
+      {
+        id: 'learn-1',
+        question: 'Xử lý lỗi đoạn code như thế nào?',
+        keywords: ['xử lý lỗi đoạn code'],
+        answer: 'Trả lời 1.',
+      },
+      {
+        id: 'learn-2',
+        question: 'Cách xử lý lỗi đoạn code nhanh?',
+        keywords: ['xử lý lỗi đoạn code'],
+        answer: 'Trả lời 2.',
+      },
+      {
+        id: 'learn-3',
+        question: 'Hướng dẫn viết email công việc chuyên nghiệp',
+        keywords: ['hướng dẫn viết email công việc'],
+        answer: 'Email mới thay thế.',
+      },
+      {
+        id: 'learn-4',
+        question: 'Cách viết email công việc hiệu quả?',
+        keywords: ['hướng dẫn viết email công việc'],
+        answer: 'Email tách riêng.',
+      },
+    ],
+  });
+
+  await withMockExportDownload(async ({ getLastJson }) => {
+    let review: any = null;
+    const controllerA = createKnowledgeController({
+      knowledgeData: base,
+      baseDataSignature: 'multi-conflict-sig',
+      searchClientRef: { current: null },
+      indexReadyRef: { current: false },
+      setIsDataLoading: () => {},
+      setExportReview: (next: any) => { review = next; },
+      setShowLearningManager: () => {},
+      appendBotReply: () => {},
+      refreshLearnedKnowledge: async () => {},
+    });
+
+    await controllerA.exportKnowledge();
+    assert.equal(review?.conflicts?.length, 4);
+
+    // keep_existing then replace on target-topic; replace then keep_separate+deleteOld on delete-target
+    await controllerA.resolveExport([
+      'keep_existing',
+      'replace',
+      'replace',
+      { action: 'keep_separate', deleteOld: true },
+    ]);
+
+    const exportedJsonText = getLastJson();
+    assert.ok(exportedJsonText.length > 0);
+
+    const parsedExport = JSON.parse(exportedJsonText);
+    const topKeys = Object.keys(parsedExport);
+    assert.equal(topKeys[topKeys.length - 1], 'demiResolution');
+    assert.ok(parsedExport.qaData.every((item: Record<string, any>) =>
+      item.verified === true && typeof item.conflictResolution === 'string' && item.conflictResolution.length > 0
+    ));
+
+    // Verify SHA-256 directly matches stamped qaData + normalized resolutions
+    const expectedHash = await sha256Hex(
+      JSON.stringify({
+        qaData: parsedExport.qaData,
+        resolutions: parsedExport.demiResolution.resolutions,
+      }),
+    );
+    assert.equal(parsedExport.demiResolution.checksum, expectedHash);
+
+    // Immediate Incognito import into a completely fresh device must succeed with verified resolution
+    await resetDeviceKnowledgeStores({
+      baseQaData: base.qaData,
+      baseSignature: 'multi-conflict-sig',
+    });
+
+    const replies: string[] = [];
+    const controllerIncognito = createKnowledgeController({
+      knowledgeData: base,
+      baseDataSignature: 'multi-conflict-sig',
+      searchClientRef: { current: null },
+      indexReadyRef: { current: false },
+      setIsDataLoading: () => {},
+      setExportReview: () => {},
+      setShowLearningManager: () => {},
+      appendBotReply: (msg: string) => replies.push(msg),
+      refreshLearnedKnowledge: async () => {},
+    });
+
+    await controllerIncognito.handleKnowledgeImport({
+      currentTarget: {
+        files: [{ size: exportedJsonText.length, text: async () => exportedJsonText }],
+        value: 'demi-knowledge.json',
+      },
+    });
+
+    assert.equal(replies.length, 1);
+    assert.match(replies[0], /đã xác minh và khôi phục quyết định xử lý xung đột/);
+    assert.doesNotMatch(replies[0], /Không nhập được dữ liệu/);
+  });
+});
+
+describe('auditRefactorEdgeCases.test.ts', () => {
+  beforeEach(async () => {
+    await deleteKnowledgeDatabase();
+  });
+
+  test('rejects empty or whitespace-only knowledge, full backup, and streaming NDJSON files cleanly', async () => {
+    assert.throws(() => parseKnowledgeFile('   \n\t '), /Tệp JSON rỗng hoặc không có dữ liệu/);
+    assert.throws(() => parseFullBackup('   \r\n '), /Tệp backup rỗng hoặc không có dữ liệu/);
+
+    const emptyStreamFile = new Blob(['   \n  \n']);
+    await assert.rejects(
+      stageKnowledgeRestore(emptyStreamFile),
+      /rỗng hoặc không có dữ liệu/i,
+    );
+  });
+
+  test('serializeJsonBlobAsync formats chunked JSON arrays identically and preserves SHA-256 verification', async () => {
+    const base = {
+      ...demiKnowledgeData,
+      qaData: Array.from({ length: 5 }, (_, idx) => stampVerifiedRecord({
+        id: `chunk-item-${idx}`,
+        keywords: [`từ khóa ${idx}`],
+        answer: `Câu trả lời ${idx}`,
+      }, { action: 'keep_existing', verified: true })),
+    };
+    const resolutions = [
+      {
+        recordId: 'chunk-item-0',
+        action: 'keep_existing',
+        question: 'từ khóa 0',
+        previousAnswer: 'Câu trả lời 0',
+        selectedAnswer: 'Câu trả lời 0',
+      },
+      {
+        recordId: 'chunk-item-1',
+        action: 'replace',
+        question: 'từ khóa 1',
+        previousAnswer: 'Cũ 1',
+        selectedAnswer: 'Câu trả lời 1',
+      },
+      {
+        recordId: 'chunk-item-2',
+        action: 'skip',
+        question: 'từ khóa 2',
+        previousAnswer: 'Câu trả lời 2',
+        selectedAnswer: null,
+      },
+    ];
+
+    const verifiedPayload = await createVerifiedKnowledgeExport(base, resolutions);
+    const chunkedBlob = await serializeJsonBlobAsync(verifiedPayload, { chunkSize: 2 });
+    const text = await chunkedBlob.text();
+    const parsed = JSON.parse(text);
+
+    assert.equal(parsed.qaData.length, 5);
+    assert.equal(parsed.demiResolution.resolutions.length, 3);
+    const verification = await verifyKnowledgeExportResolution(parsed);
+    assert.equal(verification.verified, true);
+    assert.equal(verification.resolutions.length, 3);
+  });
+
+  test('generation dual-write reconciliation updates verified records without being blocked by respectVerified', async () => {
+    await putKnowledgeRecord({
+      id: 'verified-reconcile-id',
+      question: 'Câu hỏi verified ban đầu',
+      answer: 'Trả lời verified v1.',
+      verified: true,
+      conflictResolution: 'replace',
+    }, { source: 'custom' });
+
+    const database = await openKnowledgeDatabase();
+    const lifecycle = new GenerationLifecycleManager(database, { batchSize: 1 });
+    let injectedUpdate = false;
+    await lifecycle.migrateLegacyWithDualWrite({
+      generationId: 'gen-verified-reconcile',
+      activate: false,
+      checkQuota: false,
+      onProgress: async () => {
+        if (injectedUpdate) return;
+        injectedUpdate = true;
+        await putKnowledgeRecords([{
+          id: 'verified-reconcile-id',
+          question: 'Câu hỏi verified ban đầu',
+          answer: 'Trả lời verified v2.',
+          verified: true,
+          conflictResolution: 'keep_existing',
+        }], { source: 'custom', respectVerified: false });
+      },
+    });
+
+    await enableGenerationCutover({ generationId: 'gen-verified-reconcile', dualWriteLegacy: true });
+    const [genRecord] = await getKnowledgeRecordsByIds(['verified-reconcile-id'], { source: 'custom' });
+    assert.equal(genRecord?.answer, 'Trả lời verified v2.');
+
+    const parity = await verifyShadowParity();
+    assert.equal(parity.inSync, true);
+    await disableGenerationCutover();
+  });
 });
 
 

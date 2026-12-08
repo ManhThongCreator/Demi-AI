@@ -49,12 +49,21 @@ async function getExtractor({ allowDownload = false, onProgress } = {}) {
       'feature-extraction',
       PRETRAINED_EMBEDDING_MODEL,
       { dtype: PRETRAINED_EMBEDDING_DTYPE }
-    ).catch(() => false);
-    if (!(await cacheCheckPromise)) return null;
+    ).catch(() => {
+      cacheCheckPromise = null;
+      return false;
+    });
+    const isCached = await cacheCheckPromise;
+    if (!isCached) {
+      cacheCheckPromise = null;
+      return null;
+    }
   }
   if (!extractorPromise) {
+    cacheCheckPromise = null;
     extractorPromise = createExtractor({ onProgress }).catch((error) => {
       extractorPromise = null;
+      cacheCheckPromise = null;
       throw error;
     });
   }

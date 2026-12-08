@@ -2097,5 +2097,93 @@ describe('upgraded UX features (citations, shortcuts, filters, preview, backup c
     fireEvent.click(within(notice).getByRole('button', { name: 'Đóng thông báo backup' }));
     expect(onDismissBackupNotice).toHaveBeenCalledOnce();
   });
+
+  it('debounces search input by 300ms and flushes immediately on Enter or Clear', async () => {
+    vi.useFakeTimers();
+    try {
+      const onLoadPage = vi.fn().mockResolvedValue({
+        records: [{
+          id: 'debounced-1',
+          question: 'Kiến thức tìm theo debounce',
+          answer: 'Kết quả chính xác.',
+          keywords: ['debounce'],
+          status: 'approved',
+        }],
+        nextCursor: null,
+        hasMore: false,
+      });
+
+      renderLearningManager({ onLoadPage });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(onLoadPage).toHaveBeenCalledTimes(1);
+
+      const searchInput = screen.getByPlaceholderText('Tìm câu hỏi, câu trả lời, từ khóa...');
+      fireEvent.change(searchInput, { target: { value: 'debounce' } });
+
+      // Must not query IndexedDB before 300ms elapses
+      await act(async () => {
+        vi.advanceTimersByTime(250);
+        await Promise.resolve();
+      });
+      expect(onLoadPage).toHaveBeenCalledTimes(1);
+
+      // Fires at 300ms
+      await act(async () => {
+        vi.advanceTimersByTime(60);
+        await Promise.resolve();
+      });
+      expect(onLoadPage).toHaveBeenLastCalledWith(expect.objectContaining({ query: 'debounce' }));
+
+      // Enter key flushes immediately without waiting 300ms
+      fireEvent.change(searchInput, { target: { value: 'enter-flush' } });
+      fireEvent.keyDown(searchInput, { key: 'Enter' });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(onLoadPage).toHaveBeenLastCalledWith(expect.objectContaining({ query: 'enter-flush' }));
+
+      // Clear button flushes empty query immediately without waiting 300ms
+      fireEvent.click(screen.getByRole('button', { name: 'Xóa từ khóa tìm kiếm' }));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(onLoadPage).toHaveBeenLastCalledWith(expect.objectContaining({ query: '' }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('applies bulk selection smoothly across 220 conflicts and submits immediately', () => {
+    const bulkConflicts = Array.from({ length: 220 }, (_, index) => ({
+      learnedIndex: index,
+      entry: { id: `bulk-learn-${index}`, question: `Câu hỏi ${index + 1}?`, answer: `Mới ${index + 1}` },
+      existing: { id: `bulk-orig-${index}`, question: `Câu hỏi gốc ${index + 1}?`, answer: `Cũ ${index + 1}` },
+      reason: 'Câu hỏi gần nghĩa nhưng câu trả lời khác.',
+    }));
+    const onResolveExport = vi.fn();
+
+    renderLearningManager({
+      learned: [],
+      originalCount: 220,
+      exportReview: {
+        conflicts: bulkConflicts,
+        stats: { original: 220, learned: 220, added: 0, duplicates: 0, conflicts: 220, total: 220 },
+      },
+      onResolveExport,
+    });
+
+    fireEvent.change(screen.getByLabelText('Chọn cách xử lý hàng loạt'), { target: { value: 'replace' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Áp dụng cho tất cả' }));
+    expect(screen.getByText('Đã chọn 220/220')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Trang sau' }));
+    expect(screen.getByText(/Trang 2\/11/)).toBeTruthy();
+
+    fireEvent.click(screen.getByText('Áp dụng và tải JSON'));
+    expect(onResolveExport).toHaveBeenCalledWith(Array(220).fill('replace'));
+  });
 });
+
 

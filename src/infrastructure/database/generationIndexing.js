@@ -1,26 +1,31 @@
 import {
   KNOWLEDGE_SOURCES,
   assertValidKnowledgeSource,
-  buildRecordSearchTokens,
   canonicalizeValue,
   collectUniqueApprovedRecords,
   createRecordVersionSnapshot,
+  getNextMonotonicVersionTimestamp,
   getRecordEmbeddingInput,
   hasValidKnowledgeHistoryEntries,
   matchesRecordCategory,
   matchesRecordSearchQuery,
   mergeHybridRankedCandidates,
+  mergePretrainedEmbeddingSnapshot,
   normalizeCategoryFilter,
+  normalizeKnowledgeRecordBase,
   normalizeSearchText,
   normalizeText,
   rankLexicalCandidates,
   rankVectorMatches,
+  resolveRecordConflictPolicy,
   selectRarestKeys,
   uniqueTrimmedStrings,
 } from '../../utils/textNormalization.js';
 import {
   abortIdbTransactionSafely,
   acquireLegacyKnowledgeWriteBarrier,
+  attachCachedPretrainedEmbeddings,
+  attachCachedPretrainedEmbeddingsInBatches,
   checkStorageQuotaForBytes,
   createUniqueId,
   GENERATION_CLEANUP_PREFIX,
@@ -62,83 +67,28 @@ const INDEX_FIELDS = Object.freeze({
 });
 
 export function normalizeGenerationRecord(record, source, fallbackId) {
-  if (!record || typeof record !== 'object' || Array.isArray(record)) {
-    throw new TypeError('Knowledge record must be an object.');
-  }
-  assertValidKnowledgeSource(source);
-
-  const rawId = typeof (record.id ?? fallbackId) === 'string'
-    ? (record.id ?? fallbackId).trim()
-    : '';
-  if (!rawId) {
-    throw new Error('Knowledge record ID must contain 1–160 characters.');
-  }
-  const packId = source === 'pack' && typeof record.packId === 'string'
-    ? record.packId
-    : null;
-  const packPrefix = packId ? `${packId}:` : '';
-  const id = source === 'pack' && packId
-    ? (rawId.startsWith(packPrefix) ? rawId : `${packId}:${rawId}`)
-    : rawId;
-  if (!id || id.length > 160) {
-    throw new Error('Knowledge record ID must contain 1–160 characters.');
-  }
-  const question = typeof record.question === 'string' && record.question.trim()
-    ? record.question.trim()
-    : (typeof record.title === 'string' && record.title.trim()
-      ? record.title.trim()
-      : (Array.isArray(record.keywords) ? record.keywords.join(' ').trim() : ''));
-  const answer = typeof record.answer === 'string'
-    ? record.answer.trim()
-    : (typeof record.content === 'string' ? record.content.trim() : '');
-  if (!question || question.length > 5000) {
-    throw new Error(`Knowledge record "${id}" requires a question up to 5,000 characters.`);
-  }
-  if (!answer || answer.length > 100000) {
-    throw new Error(`Knowledge record "${id}" requires an answer up to 100,000 characters.`);
-  }
-
-  const tokenFields = buildRecordSearchTokens({
-    ...record,
-    question,
-    answer,
-  }, source, id);
+  const { normalized, aliases } = normalizeKnowledgeRecordBase(record, source, {
+    fallbackId,
+    messages: {
+      invalidObject: 'Knowledge record must be an object.',
+      emptyId: 'Knowledge record ID must contain 1–160 characters.',
+      invalidId: 'Knowledge record ID must contain 1–160 characters.',
+      invalidQuestion: (id) => `Knowledge record "${id}" requires a question up to 5,000 characters.`,
+      invalidAnswer: (id) => `Knowledge record "${id}" requires an answer up to 100,000 characters.`,
+    },
+  });
 
   return {
-    ...record,
-    id,
-    source,
-    packId,
-    question,
-    answer,
-    aliases: tokenFields.aliases,
-    keywords: uniqueTrimmedStrings(record.keywords || tokenFields.aliases, 100),
-    normalizedQuestion: tokenFields.normalizedQuestion,
-    normalizedAliases: tokenFields.normalizedAliases,
-    tokens: tokenFields.tokens,
-    sourceTokenIds: tokenFields.sourceTokenIds,
+    ...normalized,
     vectorKeys: getOfflineVectorKeys([
-      question,
-      answer,
-      ...tokenFields.aliases,
+      normalized.question,
+      normalized.answer,
+      ...aliases,
     ].join(' ')),
     ...(Array.isArray(record.pretrainedVectorKeys)
       ? { pretrainedVectorKeys: uniqueTrimmedStrings(record.pretrainedVectorKeys) }
       : {}),
     ...(record.pretrainedEmbedding ? { pretrainedEmbedding: record.pretrainedEmbedding } : {}),
-    locale: typeof record.locale === 'string' ? record.locale : 'vi',
-    categoryId: typeof record.categoryId === 'string'
-      ? record.categoryId
-      : (typeof record.category === 'string' ? record.category : 'general'),
-    status: record.status === undefined || record.status === 'approved' || record.status === 'published'
-      ? 'approved'
-      : 'pending',
-    trustLevel: ['user_provided', 'curated', 'source_verified'].includes(record.trustLevel)
-      ? record.trustLevel
-      : 'user_provided',
-    updatedAt: typeof record.updatedAt === 'string'
-      ? record.updatedAt
-      : new Date().toISOString(),
   };
 }
 
@@ -474,24 +424,8 @@ function guardGenerationReadSnapshot(transaction, {
   };
 }
 
-function mergeGenerationPretrainedEmbedding(current, snapshot, embeddingFields) {
-  if (!current || !snapshot ||
-    getRecordEmbeddingInput(current) !== getRecordEmbeddingInput(snapshot)) {
-    return null;
-  }
-  return { ...current, ...embeddingFields };
-}
-
 function generationRecordSnapshot(record) {
   return createRecordVersionSnapshot(record, ['generationId']);
-}
-
-function generationNextVersionTimestamp(versions, now) {
-  const latest = versions.reduce((value, version) => {
-    const timestamp = Date.parse(version.recordedAt || '');
-    return Number.isFinite(timestamp) ? Math.max(value, timestamp) : value;
-  }, 0);
-  return new Date(Math.max(Date.parse(now), latest + 1)).toISOString();
 }
 
 function queueGenerationVersionChange(versionsStore, existingVersions, current, next, source, generationId) {
@@ -516,7 +450,7 @@ function queueGenerationVersionChange(versionsStore, existingVersions, current, 
       createdAt: typeof current.createdAt === 'string'
         ? current.createdAt
         : (typeof current.updatedAt === 'string' ? current.updatedAt : now),
-      recordedAt: generationNextVersionTimestamp(existingVersions, now),
+      recordedAt: getNextMonotonicVersionTimestamp(existingVersions, now),
       status: 'superseded',
     };
     versionsStore.add(baseVersion);
@@ -540,7 +474,7 @@ function queueGenerationVersionChange(versionsStore, existingVersions, current, 
       createdAt: typeof next.createdAt === 'string'
         ? next.createdAt
         : (typeof next.updatedAt === 'string' ? next.updatedAt : now),
-      recordedAt: generationNextVersionTimestamp(existingVersions, now),
+      recordedAt: getNextMonotonicVersionTimestamp(existingVersions, now),
       status: 'active',
       ...(baseVersion?.versionId ? { basedOnVersionId: baseVersion.versionId } : {}),
     });
@@ -1562,6 +1496,7 @@ export class GenerationLifecycleManager {
         await repository.putRecords(entry.records || [], {
           source: entry.source || 'pack',
           conflictPolicy: entry.conflictPolicy || 'replace',
+          respectVerified: entry.respectVerified !== false,
         });
         break;
       case 'deleteRecord':
@@ -1594,7 +1529,7 @@ export class GenerationLifecycleManager {
     ]);
     await done;
     if (rec) {
-      await repository.putRecords([rec]);
+      await repository.putRecords([rec], { conflictPolicy: 'replace', respectVerified: false });
     } else {
       await repository.deleteRecord(source, recordId);
     }
@@ -1910,36 +1845,30 @@ export class GenerationKnowledgeRepository {
   }
 
   async _addCachedPretrainedEmbeddings(records, knownMetadata = null) {
-    try {
-      const metadata = knownMetadata || await this._getPretrainedMetadata();
-      if (!metadata?.ready || !records.length) return;
-      const embedding = await import('../../engines/retrieval/pretrainedEmbedding.js');
-      const vectors = await embedding.embedTextsPretrained(records.map(getRecordEmbeddingInput));
-      if (!vectors) return;
-      for (let i = 0; i < records.length; i += 1) {
-        const vector = vectors[i];
-        records[i].pretrainedEmbedding = embedding.quantizePretrainedEmbedding(vector);
-        records[i].pretrainedVectorKeys = embedding.pretrainedEmbeddingKeys(vector);
-        records[i].pretrainedEmbeddingVersion = embedding.PRETRAINED_EMBEDDING_VERSION;
-      }
-    } catch {
-      // Fall back cleanly to deterministic lexical/subword indexes if model cache unavailable.
-    }
+    return attachCachedPretrainedEmbeddings(
+      records,
+      knownMetadata,
+      () => this._getPretrainedMetadata(),
+      getRecordEmbeddingInput,
+    );
   }
 
   async _addCachedPretrainedEmbeddingsInBatches(records, batchSize = 16) {
-    const metadata = await this._getPretrainedMetadata();
-    if (!metadata?.ready || !records.length) return;
-    for (let offset = 0; offset < records.length; offset += batchSize) {
-      await this._addCachedPretrainedEmbeddings(records.slice(offset, offset + batchSize), metadata);
-    }
+    return attachCachedPretrainedEmbeddingsInBatches(
+      records,
+      () => this._getPretrainedMetadata(),
+      getRecordEmbeddingInput,
+      batchSize,
+    );
   }
 
   async putRecords(records, {
     source: fallbackSource = 'pack',
     batchSize = 250,
     conflictPolicy = 'replace',
+    respectVerified = true,
     onProgress,
+    prenormalized = false,
   } = {}) {
     if (!Array.isArray(records)) {
       throw new TypeError('records must be an array.');
@@ -1954,12 +1883,17 @@ export class GenerationKnowledgeRepository {
       throw new TypeError('onProgress must be a function.');
     }
 
-    const seen = new Set();
+    const seen = prenormalized ? null : new Set();
     const prepared = records.map((record) => {
       if (!record || typeof record !== 'object' || Array.isArray(record)) {
         throw new TypeError('Every generation record must be an object.');
       }
       const source = requireNonEmptyString(record.source || fallbackSource || 'pack', 'record.source');
+      if (prenormalized) {
+        return record.generationId === this.generationId
+          ? record
+          : { ...record, generationId: this.generationId };
+      }
       const normalized = normalizeGenerationRecord(record, source, record.id);
       const recordId = normalized.id;
       const identity = JSON.stringify([source, recordId]);
@@ -1967,8 +1901,7 @@ export class GenerationKnowledgeRepository {
         throw new Error(`Duplicate record identity in generation batch: ${source}/${recordId}.`);
       }
       seen.add(identity);
-      const canonical = { ...normalized, generationId: this.generationId };
-      return canonical;
+      return { ...normalized, generationId: this.generationId };
     });
 
     if (prepared.length === 0) return { written: 0, skipped: 0, batches: 0 };
@@ -2004,8 +1937,11 @@ export class GenerationKnowledgeRepository {
           recordId: canonical.id,
         });
         const postings = buildGenerationIndexRows(canonical, { generationId: this.generationId });
+        const effectivePolicy = respectVerified
+          ? resolveRecordConflictPolicy(canonical, conflictPolicy)
+          : conflictPolicy;
 
-        if (conflictPolicy === 'replace') {
+        if (effectivePolicy === 'replace') {
           recordsStore.put(canonical);
           batchWritten += 1;
           for (const storeName of GENERATION_POSTING_STORES) {
@@ -2391,12 +2327,17 @@ export class GenerationKnowledgeRepository {
     return record ?? null;
   }
 
-  async _replaceRecordsByIndex(indexName, indexKey, records, source) {
+  async _replaceRecordsByIndex(indexName, indexKey, records, source, { prenormalized = false } = {}) {
     if (!Array.isArray(records)) throw new TypeError('records must be an array.');
-    const seen = new Set();
+    const seen = prenormalized ? null : new Set();
     const canonicalList = records.map((record) => {
       if (!record || typeof record !== 'object' || Array.isArray(record)) {
         throw new TypeError('Every replacement record must be an object.');
+      }
+      if (prenormalized) {
+        return record.generationId === this.generationId && record.source === source
+          ? record
+          : { ...record, generationId: this.generationId, source };
       }
       const normalized = normalizeGenerationRecord(record, source, record.id);
       const recordId = normalized.id;
@@ -2448,6 +2389,7 @@ export class GenerationKnowledgeRepository {
             this.generationId,
           );
           if (next) recordsStore.put(next);
+          else if (current) recordsStore.delete([this.generationId, source, id]);
         };
 
         const recordKey = getGenerationRecordIndexKey({
@@ -2466,7 +2408,6 @@ export class GenerationKnowledgeRepository {
             }
           };
         }
-        if (current) recordsStore.delete([this.generationId, source, id]);
       }
     };
 
@@ -2474,28 +2415,31 @@ export class GenerationKnowledgeRepository {
     return { written: prepared.length };
   }
 
-  async replaceSource(source, records) {
+  async replaceSource(source, records, { prenormalized = false } = {}) {
     assertValidKnowledgeSource(source);
-    const result = await this._replaceRecordsByIndex(
+    return this._replaceRecordsByIndex(
       'generationSource',
       [this.generationId, source],
       records,
       source,
+      { prenormalized },
     );
-    return result;
   }
 
-  async replacePack(packId, records) {
+  async replacePack(packId, records, { prenormalized = false } = {}) {
     if (typeof packId !== 'string' || !/^[a-z0-9][a-z0-9._-]{1,100}$/i.test(packId)) {
       throw new Error('Invalid knowledge pack ID.');
     }
     if (!Array.isArray(records)) throw new TypeError('records must be an array.');
-    const prepared = records.map((record) => ({ ...record, packId }));
+    const prepared = prenormalized
+      ? records
+      : records.map((record) => ({ ...record, packId }));
     const result = await this._replaceRecordsByIndex(
       'generationPackSource',
       [this.generationId, packId, 'pack'],
       prepared,
       'pack',
+      { prenormalized },
     );
     return { packId, written: result.written };
   }
@@ -2582,6 +2526,7 @@ export class GenerationKnowledgeRepository {
     for (const storeName of GENERATION_POSTING_STORES) {
       const postingStore = transaction.objectStore(storeName);
       const oldRows = postingStore.index('record').getAll(IDBKeyRange.only(recordKey));
+      oldRows.onerror = () => abortGenerationTransaction(transaction, 'Failed to clear record postings.');
       oldRows.onsuccess = () => {
         for (const row of oldRows.result) postingStore.delete(row.key);
       };
@@ -2941,6 +2886,7 @@ export class GenerationKnowledgeRepository {
     for (const version of prepared) {
       const key = [this.generationId, version.source, version.recordId, version.versionId];
       const request = store.get(key);
+      request.onerror = () => abortGenerationTransaction(transaction, 'Failed to check existing generation version.');
       request.onsuccess = () => {
         if (request.result) {
           if (!ignoreConflicts && JSON.stringify(request.result) !== JSON.stringify(version)) {
@@ -3152,6 +3098,7 @@ export class GenerationKnowledgeRepository {
     for (const proposal of prepared) {
       const key = [this.generationId, proposal.proposalId];
       const request = store.get(key);
+      request.onerror = () => abortGenerationTransaction(transaction, 'Failed to check existing review proposal.');
       request.onsuccess = () => {
         if (request.result) {
           if (!ignoreConflicts && JSON.stringify(request.result) !== JSON.stringify(proposal)) {
@@ -3256,7 +3203,7 @@ export class GenerationKnowledgeRepository {
             createdAt: typeof current.createdAt === 'string'
               ? current.createdAt
               : (typeof current.updatedAt === 'string' ? current.updatedAt : now),
-            recordedAt: generationNextVersionTimestamp(versionsRequest.result, now),
+            recordedAt: getNextMonotonicVersionTimestamp(versionsRequest.result, now),
             status: 'active',
           };
           versionsStore.put(base);
@@ -3406,7 +3353,7 @@ export class GenerationKnowledgeRepository {
               versionId: createUniqueId(),
               content: currentSnapshot,
               createdAt: typeof current.createdAt === 'string' ? current.createdAt : reviewedAt,
-              recordedAt: generationNextVersionTimestamp(versions, reviewedAt),
+              recordedAt: getNextMonotonicVersionTimestamp(versions, reviewedAt),
               status: 'superseded',
             };
             versionsStore.add(baseVersion);
@@ -3429,7 +3376,7 @@ export class GenerationKnowledgeRepository {
               createdAt: typeof acceptedRecord.createdAt === 'string'
                 ? acceptedRecord.createdAt
                 : reviewedAt,
-              recordedAt: generationNextVersionTimestamp(versions, reviewedAt),
+              recordedAt: getNextMonotonicVersionTimestamp(versions, reviewedAt),
               status: 'active',
               basedOnVersionId: baseVersion.versionId,
             });
@@ -3511,7 +3458,7 @@ export class GenerationKnowledgeRepository {
           const currentRequest = recordsStore.get([this.generationId, snapshot.source, snapshot.id]);
           currentRequest.onerror = () => abortGenerationTransaction(writeTx, 'Failed to re-read record during embedding rebuild.');
           currentRequest.onsuccess = () => {
-            const updated = mergeGenerationPretrainedEmbedding(
+            const updated = mergePretrainedEmbeddingSnapshot(
               currentRequest.result,
               snapshot,
               embeddingFields,
@@ -3637,12 +3584,12 @@ export class GenerationKnowledgeRepository {
     return this.deleteRecord(source, id);
   }
 
-  async replaceKnowledgeSource(source, records) {
-    return this.replaceSource(source, records);
+  async replaceKnowledgeSource(source, records, options = {}) {
+    return this.replaceSource(source, records, options);
   }
 
-  async replaceKnowledgePack(packId, records) {
-    return this.replacePack(packId, records);
+  async replaceKnowledgePack(packId, records, options = {}) {
+    return this.replacePack(packId, records, options);
   }
 
   async removeKnowledgePack(packId) {
@@ -3740,6 +3687,7 @@ export class GenerationKnowledgeRepository {
     const store = transaction.objectStore(GENERATION_STORE_NAMES.reviews);
     const request = store.get([this.generationId, proposalId]);
     let updated;
+    request.onerror = () => abortGenerationTransaction(transaction, 'Failed to load review proposal.');
     request.onsuccess = () => {
       const proposal = request.result;
       if (!proposal || proposal.status !== 'pending_review') {

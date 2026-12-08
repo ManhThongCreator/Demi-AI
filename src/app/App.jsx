@@ -11,6 +11,8 @@ import { createKnowledgeController } from '../features/knowledge/knowledgePack.j
 import { createChatController } from '../features/chat/chatRuntime.js';
 import { useLearningManagement } from '../features/learning/learningFeature.jsx';
 
+const EMPTY_SUGGESTED_QUESTIONS = Object.freeze([]);
+
 export default function App() {
   const [theme, setTheme] = useState(() => {
     try {
@@ -19,6 +21,9 @@ export default function App() {
       return 'dark';
     }
   });
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [theme]);
   const handleToggleTheme = useCallback(() => {
     setTheme((currentTheme) => {
       const nextTheme = currentTheme === 'dark' ? 'light' : 'dark';
@@ -45,8 +50,11 @@ export default function App() {
   const [backupNotice, setBackupNotice] = useState(null);
   const [pendingBackupConfirm, setPendingBackupConfirm] = useState(null);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(false);
   const closeMobileSidebar = useCallback(() => setMobileSidebarOpen(false), []);
   const openMobileSidebar = useCallback(() => setMobileSidebarOpen(true), []);
+  const toggleDesktopSidebar = useCallback(() => setDesktopSidebarCollapsed((collapsed) => !collapsed), []);
+  const expandDesktopSidebar = useCallback(() => setDesktopSidebarCollapsed(false), []);
 
   const knowledgeImportInputRef = useRef(null);
   const backupImportInputRef = useRef(null);
@@ -463,28 +471,44 @@ export default function App() {
   const handleTeachQuestion = useCallback((question) => {
     setInputDraft('/learn ' + question + ' |');
   }, []);
+  const lastUserQuestion = useMemo(() => {
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      if (messages[index]?.sender === 'user') return messages[index].text;
+    }
+    return '';
+  }, [messages]);
+
+  const suggestedQuestions = knowledgeData?.suggestedQuestions || EMPTY_SUGGESTED_QUESTIONS;
+  const activeTransferProgress = exportProgress?.active ? exportProgress : backupProgress;
+  const activeCancelTransfer = exportProgress?.active ? cancelExport : undefined;
+  const reviewCount = reviewProposals.length;
+  const isChatBusy = isTyping || isStreaming || isDataLoading;
+  const isKnowledgeActionsDisabled = isChatBusy || Boolean(exportProgress?.active || backupProgress?.active);
 
   return (
-    <div data-theme={theme} className="demi-shell flex h-dvh min-h-0 min-w-0 overflow-hidden bg-[var(--app-bg)] text-[var(--text-primary)]">
+    <div data-theme={theme} className="demi-shell flex h-dvh min-h-0 min-w-0 overflow-hidden text-[var(--text-primary)]">
       <ChatSidebar
         onSelectQuestion={handleSendMessage}
         onNewChat={handleClearHistory}
         onOpenLearningManager={handleOpenLearningManager}
-        suggestedQuestions={knowledgeData?.suggestedQuestions || []}
+        suggestedQuestions={suggestedQuestions}
+        activeQuestion={lastUserQuestion}
         learnedTotal={learnedTotal}
         originalCount={originalCount}
-        reviewCount={reviewProposals.length}
+        reviewCount={reviewCount}
         embeddingStatus={embeddingState.status}
-        disabled={isTyping || isStreaming || isDataLoading}
+        disabled={isChatBusy}
         mobileOpen={mobileSidebarOpen}
         onCloseMobile={closeMobileSidebar}
+        desktopCollapsed={desktopSidebarCollapsed}
+        onToggleDesktopCollapse={toggleDesktopSidebar}
       />
 
       <ChatWindow
         messages={messages}
         onOpenLearningManager={handleOpenLearningManager}
         onTeachQuestion={handleTeachQuestion}
-        suggestedQuestions={knowledgeData?.suggestedQuestions || []}
+        suggestedQuestions={suggestedQuestions}
         isTyping={isTyping}
         isStreaming={isStreaming}
         onSendMessage={handleSendMessage}
@@ -496,19 +520,19 @@ export default function App() {
         onImportKnowledge={handleImportButtonClick}
         onImportKnowledgePack={handleKnowledgePackImportButtonClick}
         onExportKnowledge={handleExportButtonClick}
-        knowledgeActionsDisabled={
-          isTyping || isStreaming || isDataLoading || Boolean(exportProgress?.active || backupProgress?.active)
-        }
+        knowledgeActionsDisabled={isKnowledgeActionsDisabled}
         isDataLoading={isDataLoading}
         dataLoadError={dataLoadError}
         dataLoadingStatus={bootstrapProgress?.label}
         onRetryDataLoad={retryBootstrap}
         llmStatus={llmState.status}
-        reviewCount={reviewProposals.length}
+        reviewCount={reviewCount}
         theme={theme}
         onToggleTheme={handleToggleTheme}
-        operationProgress={exportProgress?.active ? exportProgress : backupProgress}
-        onCancelTransfer={exportProgress?.active ? cancelExport : undefined}
+        operationProgress={activeTransferProgress}
+        onCancelTransfer={activeCancelTransfer}
+        desktopSidebarCollapsed={desktopSidebarCollapsed}
+        onExpandDesktopSidebar={expandDesktopSidebar}
       />
       {showLearningManager && <LearningManager {...learningManagerProps} />}
       <input

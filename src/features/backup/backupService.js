@@ -14,12 +14,16 @@ import {
   stageKnowledgeRecordsRestore,
   stageKnowledgeRestore,
 } from '../../infrastructure/backup/knowledgeBackup.js';
+import {
+  CUSTOM_LEGACY_MIGRATION_KEY,
+  LEARNED_LEGACY_MIGRATION_KEY,
+} from '../../infrastructure/database/legacyKnowledgeWriteBarrier.js';
 import { MAX_KNOWLEDGE_PACK_BYTES } from '../knowledge/knowledgePack.js';
 import {
   CHAT_STORAGE_KEY,
   CUSTOM_KNOWLEDGE_KEY,
   createFullBackup,
-  downloadJsonFile,
+  downloadJsonFileAsync,
   LEARNED_KEY,
   loadChatHistory,
   parseFullBackup,
@@ -40,8 +44,6 @@ async function loadKnowledgeHistory() {
   return { versions, reviews };
 }
 
-const CUSTOM_MIGRATION_KEY = 'legacy-custom-migration-v1';
-const LEARNED_MIGRATION_KEY = 'legacy-learned-migration-v1';
 const BACKUP_EXPORT_PAGE_SIZE = 200;
 
 async function readKnowledgeSourcePure(source, migrationKey) {
@@ -75,8 +77,8 @@ export async function exportFullBackup(knowledgeData, storage, { onProgress, onW
     return value;
   };
   const [customState, learnedState, history] = await Promise.all([
-    track('Đang đọc kho tùy chỉnh...', readKnowledgeSourcePure('custom', CUSTOM_MIGRATION_KEY)),
-    track('Đang đọc kiến thức đã học...', readKnowledgeSourcePure('learned', LEARNED_MIGRATION_KEY)),
+    track('Đang đọc kho tùy chỉnh...', readKnowledgeSourcePure('custom', CUSTOM_LEGACY_MIGRATION_KEY)),
+    track('Đang đọc kiến thức đã học...', readKnowledgeSourcePure('learned', LEARNED_LEGACY_MIGRATION_KEY)),
     track('Đang đọc lịch sử phiên bản và rà soát...', loadKnowledgeHistory()),
   ]);
   onProgress?.({ stage: 'pack', processed: totalSteps, total: totalSteps, label: 'Đang đóng gói tệp backup...' });
@@ -139,12 +141,23 @@ export async function restoreFullBackupData(backup, currentKnowledge, { storage,
   if (!Array.isArray(restoredCustom) || !Array.isArray(restoredLearned)) {
     throw new TypeError('Backup thiếu danh sách kiến thức cần khôi phục.');
   }
+  const stagedRecords = new Array(
+    backup.bundledKnowledge.qaData.length + restoredCustom.length + restoredLearned.length,
+  );
+  let writeCursor = 0;
+  for (const [source, list] of [
+    ['bundled', backup.bundledKnowledge.qaData],
+    ['custom', restoredCustom],
+    ['learned', restoredLearned],
+  ]) {
+    for (let index = 0; index < list.length; index += 1) {
+      const record = list[index];
+      stagedRecords[writeCursor] = record.source === source ? record : { ...record, source };
+      writeCursor += 1;
+    }
+  }
   const staged = await stageKnowledgeRecordsRestore({
-    records: [
-      ...backup.bundledKnowledge.qaData.map((record) => ({ ...record, source: 'bundled' })),
-      ...restoredCustom.map((record) => ({ ...record, source: 'custom' })),
-      ...restoredLearned.map((record) => ({ ...record, source: 'learned' })),
-    ],
+    records: stagedRecords,
     history: backup.knowledgeHistory,
     onProgress,
   });
@@ -218,7 +231,7 @@ export function createBackupManagement({
         onProgress: (progress) => reportBackupProgress(progress),
         onWarnings: (warnings) => exportWarnings.push(...warnings),
       });
-      downloadJsonFile(backup, 'demi-backup.json');
+      await downloadJsonFileAsync(backup, 'demi-backup.json');
       const baseMessage = 'Đã tạo backup Demi đầy đủ: dữ liệu gốc, kiến thức đã học, kho tùy chỉnh, hội thoại, câu hỏi chưa biết, lịch sử và cài đặt.';
       const warningNote = exportWarnings.length
         ? `\n\nLưu ý nhẹ: Một số dữ liệu cũ đã được tự động chuẩn hóa hoặc lọc bỏ khi đóng gói (${exportWarnings.join('; ')}).`
@@ -444,6 +457,7 @@ export function createBackupManagement({
       label: 'Đang đọc và kiểm tra tệp backup JSON...',
     });
     try {
+      if (file.size <= 0) throw new Error('Tệp backup rỗng hoặc không có dữ liệu.');
       if (file.size > MAX_KNOWLEDGE_PACK_BYTES) throw new Error('Tệp vượt quá giới hạn 32 MB.');
       const backup = parseFullBackup(await file.text());
       const summary = {

@@ -612,3 +612,147 @@ export function configureTransformersEnv(transformers, {
   }
   return transformers;
 }
+
+export function normalizeRecordVerification(record) {
+  const verified = record?.verified === true;
+  const rawResolution = record?.conflictResolution;
+  const conflictResolution =
+    typeof rawResolution === 'string' && rawResolution.trim()
+      ? rawResolution.trim()
+      : null;
+  return { verified, conflictResolution };
+}
+
+export function isSkipConflictResolution(resolution) {
+  return resolution === 'keep_existing' || resolution === 'skip';
+}
+
+export function pickRecordVerification(record) {
+  const { verified, conflictResolution } = normalizeRecordVerification(record);
+  if (!verified) return {};
+  return { verified: true, conflictResolution };
+}
+
+export function stampVerifiedRecord(record, conflictResolution) {
+  return {
+    ...record,
+    verified: true,
+    conflictResolution,
+  };
+}
+
+export function resolveRecordConflictPolicy(record, fallbackPolicy = 'replace') {
+  if (record?.verified === true) {
+    if (isSkipConflictResolution(record.conflictResolution)) {
+      return 'skip';
+    }
+    if (record.conflictResolution === 'replace' || record.conflictResolution === 'keep_separate') {
+      return 'replace';
+    }
+    return fallbackPolicy === 'skip' ? 'skip' : 'replace';
+  }
+  return fallbackPolicy;
+}
+
+export function getNextMonotonicVersionTimestamp(versions = [], referenceIso = new Date().toISOString()) {
+  const latestTimestamp = versions.reduce((latest, version) => {
+    const timestamp = Date.parse(version?.recordedAt || '');
+    return Number.isFinite(timestamp) ? Math.max(latest, timestamp) : latest;
+  }, 0);
+  const referenceMs = Date.parse(referenceIso);
+  const baselineMs = Number.isFinite(referenceMs) ? referenceMs : Date.now();
+  return new Date(Math.max(baselineMs, latestTimestamp + 1)).toISOString();
+}
+
+export function mergePretrainedEmbeddingSnapshot(current, indexedSnapshot, embeddingFields) {
+  if (!current || !indexedSnapshot ||
+    getRecordEmbeddingInput(current) !== getRecordEmbeddingInput(indexedSnapshot)) {
+    return null;
+  }
+  return { ...current, ...embeddingFields };
+}
+
+export function normalizeKnowledgeRecordBase(record, source = 'pack', {
+  fallbackId = undefined,
+  messages = {},
+} = {}) {
+  if (!record || typeof record !== 'object' || Array.isArray(record)) {
+    throw new TypeError(messages.invalidObject || 'Bản ghi kiến thức phải là một object.');
+  }
+  assertValidKnowledgeSource(source, messages.invalidSource);
+
+  const candidateId = record.id ?? fallbackId;
+  const rawId = typeof candidateId === 'string' ? candidateId.trim() : '';
+  if (!rawId) {
+    throw new Error(messages.emptyId || 'Bản ghi kiến thức cần ID không được để trống.');
+  }
+  const packId = source === 'pack' && typeof record.packId === 'string' ? record.packId : null;
+  const packPrefix = packId ? `${packId}:` : '';
+  const id = source === 'pack' && packId
+    ? (rawId.startsWith(packPrefix) ? rawId : `${packId}:${rawId}`)
+    : rawId;
+  if (!id || id.length > 160) {
+    throw new Error(messages.invalidId || 'Bản ghi kiến thức cần ID hợp lệ (tối đa 160 ký tự).');
+  }
+
+  const question = typeof record.question === 'string' && record.question.trim()
+    ? record.question.trim()
+    : (typeof record.title === 'string' && record.title.trim()
+      ? record.title.trim()
+      : (Array.isArray(record.keywords) ? record.keywords.join(' ').trim() : ''));
+  const answer = typeof record.answer === 'string'
+    ? record.answer.trim()
+    : (typeof record.content === 'string' ? record.content.trim() : '');
+  if (!question || question.length > 5000) {
+    throw new Error(
+      messages.invalidQuestion?.(id) || `Bản ghi "${id}" cần câu hỏi hoặc tiêu đề (tối đa 5.000 ký tự).`,
+    );
+  }
+  if (!answer || answer.length > 100000) {
+    throw new Error(
+      messages.invalidAnswer?.(id) || `Bản ghi "${id}" cần nội dung trả lời (tối đa 100.000 ký tự).`,
+    );
+  }
+
+  const tokenFields = buildRecordSearchTokens({
+    ...record,
+    id,
+    source,
+    question,
+    answer,
+  }, source, id);
+
+  return {
+    normalized: {
+      ...record,
+      id,
+      source,
+      packId,
+      question,
+      answer,
+      keywords: uniqueTrimmedStrings(record.keywords || tokenFields.aliases, 100),
+      aliases: tokenFields.aliases,
+      normalizedQuestion: tokenFields.normalizedQuestion,
+      normalizedAliases: tokenFields.normalizedAliases,
+      tokens: tokenFields.tokens,
+      sourceTokenIds: tokenFields.sourceTokenIds,
+      locale: typeof record.locale === 'string' ? record.locale : 'vi',
+      categoryId: typeof record.categoryId === 'string'
+        ? record.categoryId
+        : (typeof record.category === 'string' ? record.category : 'general'),
+      status: record.status === undefined || record.status === 'approved' || record.status === 'published'
+        ? 'approved'
+        : 'pending',
+      trustLevel: ['user_provided', 'curated', 'source_verified'].includes(record.trustLevel)
+        ? record.trustLevel
+        : 'user_provided',
+      ...normalizeRecordVerification(record),
+      updatedAt: typeof record.updatedAt === 'string'
+        ? record.updatedAt
+        : new Date().toISOString(),
+    },
+    aliases: tokenFields.aliases,
+  };
+}
+
+

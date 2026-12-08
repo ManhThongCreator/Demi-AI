@@ -8,9 +8,13 @@ import {
   createAbortError,
   extractKeywords,
   getRecordDisplayQuestion,
+  isSkipConflictResolution,
   isValidReviewProposal,
   isValidVersionRecord,
   normalizeRecordKeywords,
+  normalizeRecordVerification,
+  pickRecordVerification,
+  stampVerifiedRecord,
 } from './textNormalization.js';
 
 export const CHAT_STORAGE_KEY = 'demi_atgt_chat_history_v1';
@@ -44,14 +48,17 @@ function resolveStorage(customStorage) {
 
 function validateKnowledgeEntries(
   entries,
-  maxEntries = KNOWLEDGE_LIMITS.maxFileEntries
+  maxEntries = KNOWLEDGE_LIMITS.maxFileEntries,
+  { clone = true } = {},
 ) {
   if (!Array.isArray(entries) || entries.length > maxEntries) {
     throw new Error(`Kho dữ liệu phải có tối đa ${maxEntries} mục.`);
   }
 
   const ids = new Set();
-  return entries.map((entry, index) => {
+  const validated = clone ? new Array(entries.length) : entries;
+  for (let index = 0; index < entries.length; index += 1) {
+    const entry = entries[index];
     const id = typeof entry?.id === 'string' ? entry.id.trim() : '';
     if (!entry || !id || id.length > 120 || ids.has(id)) {
       throw new Error(`Mục dữ liệu ${index + 1} có mã không hợp lệ hoặc bị trùng.`);
@@ -84,8 +91,9 @@ function validateKnowledgeEntries(
     }
 
     ids.add(id);
-    return { ...entry };
-  });
+    if (clone) validated[index] = { ...entry };
+  }
+  return validated;
 }
 
 function validateNamedEntries(entries, requiredFields, collectionName) {
@@ -109,6 +117,17 @@ function validateNamedEntries(entries, requiredFields, collectionName) {
     }
     ids.add(entry.id);
   }
+}
+
+function areKeywordArraysEqual(left, right) {
+  if (left === right) return true;
+  if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) {
+    return false;
+  }
+  for (let index = 0; index < left.length; index += 1) {
+    if (left[index] !== right[index]) return false;
+  }
+  return true;
 }
 
 export function loadCustomKnowledge(customStorage, baseSignature) {
@@ -145,14 +164,15 @@ export function saveCustomKnowledge(entries, customStorage, baseSignature) {
   if (!storage || !canReplaceStoredValue(
     storage,
     CUSTOM_KNOWLEDGE_KEY,
-    (value) => validateKnowledgeEntries(value, KNOWLEDGE_LIMITS.maxCustomEntries),
+    (value) => validateKnowledgeEntries(value, KNOWLEDGE_LIMITS.maxCustomEntries, { clone: false }),
   )) return false;
 
   let validated;
   try {
     validated = validateKnowledgeEntries(
       entries,
-      KNOWLEDGE_LIMITS.maxCustomEntries
+      KNOWLEDGE_LIMITS.maxCustomEntries,
+      { clone: false },
     );
   } catch {
     return false;
@@ -180,14 +200,7 @@ export function saveCustomKnowledge(entries, customStorage, baseSignature) {
   });
 }
 
-export function parseKnowledgeFile(jsonText) {
-  let parsed;
-  try {
-    parsed = JSON.parse(jsonText);
-  } catch {
-    throw new Error('Tệp không phải JSON hợp lệ.');
-  }
-
+function validateKnowledgeFilePayload(parsed, { cloneEntries = true } = {}) {
   const requiredKeys = ['suggestedQuestions', 'legalSources', 'qaData'];
   if (
     !parsed ||
@@ -228,8 +241,26 @@ export function parseKnowledgeFile(jsonText) {
 
   return {
     ...parsed,
-    qaData: validateKnowledgeEntries(parsed.qaData),
+    qaData: validateKnowledgeEntries(
+      parsed.qaData,
+      KNOWLEDGE_LIMITS.maxFileEntries,
+      { clone: cloneEntries },
+    ),
   };
+}
+
+export function parseKnowledgeFile(jsonText) {
+  if (typeof jsonText !== 'string' || !jsonText.trim()) {
+    throw new Error('Tệp JSON rỗng hoặc không có dữ liệu.');
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(jsonText);
+  } catch {
+    throw new Error('Tệp không phải JSON hợp lệ.');
+  }
+
+  return validateKnowledgeFilePayload(parsed, { cloneEntries: false });
 }
 
 export function parseKnowledgeImport(jsonText) {
@@ -250,16 +281,19 @@ export function mergeKnowledgeEntries(currentEntries, incomingEntries) {
 }
 
 export function getKnowledgeOverrides(baseEntries, importedEntries) {
-  const baseById = new Map(
-    validateKnowledgeEntries(baseEntries).map((entry) => [entry.id, entry])
-  );
+  const validatedBase = validateKnowledgeEntries(baseEntries, KNOWLEDGE_LIMITS.maxFileEntries, { clone: false });
+  const validatedImported = validateKnowledgeEntries(importedEntries, KNOWLEDGE_LIMITS.maxFileEntries, { clone: false });
+  const baseById = new Map();
+  for (const entry of validatedBase) {
+    baseById.set(entry.id, entry);
+  }
 
-  return validateKnowledgeEntries(importedEntries).filter((entry) => {
+  return validatedImported.filter((entry) => {
     const baseEntry = baseById.get(entry.id);
     return (
       !baseEntry ||
       baseEntry.answer !== entry.answer ||
-      JSON.stringify(baseEntry.keywords) !== JSON.stringify(entry.keywords)
+      !areKeywordArraysEqual(baseEntry.keywords, entry.keywords)
     );
   });
 }
@@ -612,7 +646,7 @@ function validateBackupPayload(payload) {
   if (!payload.bundledKnowledge || typeof payload.bundledKnowledge !== 'object') {
     throw new Error('Backup thiếu dữ liệu kiến thức gốc.');
   }
-  const bundledKnowledge = parseKnowledgeFile(JSON.stringify(payload.bundledKnowledge));
+  const bundledKnowledge = validateKnowledgeFilePayload(payload.bundledKnowledge, { cloneEntries: false });
   if (!payload.storage || typeof payload.storage !== 'object' || Array.isArray(payload.storage)) {
     throw new Error('Backup thiếu vùng dữ liệu cá nhân.');
   }
@@ -633,7 +667,7 @@ function validateBackupPayload(payload) {
         valid = Array.isArray(value) && value.every(isValidChatMessage);
         break;
       case CUSTOM_KNOWLEDGE_KEY:
-        valid = Boolean(validateKnowledgeEntries(value, KNOWLEDGE_LIMITS.maxCustomEntries));
+        valid = Boolean(validateKnowledgeEntries(value, KNOWLEDGE_LIMITS.maxCustomEntries, { clone: false }));
         break;
       case CUSTOM_KNOWLEDGE_BASE_KEY:
         valid = typeof value === 'string';
@@ -746,7 +780,7 @@ function sanitizeBaseQaArray(rawList, maxEntries) {
     return { entries: [], changed: true, dropped: 1, normalized: 0 };
   }
   try {
-    validateKnowledgeEntries(rawList, maxEntries);
+    validateKnowledgeEntries(rawList, maxEntries, { clone: false });
     return { entries: rawList, changed: false, dropped: 0, normalized: 0 };
   } catch {
     // Fall through to normalize salvageable items and drop corrupted records.
@@ -954,7 +988,7 @@ function normalizeBackupCustomEntries(value, warnings) {
     return [];
   }
   try {
-    validateKnowledgeEntries(value, KNOWLEDGE_LIMITS.maxCustomEntries);
+    validateKnowledgeEntries(value, KNOWLEDGE_LIMITS.maxCustomEntries, { clone: false });
     return value;
   } catch {
     // Fall through to normalize legacy custom entries and drop corrupted items.
@@ -1016,7 +1050,7 @@ function normalizeBackupCustomEntries(value, warnings) {
     if (
       rawId !== entry.id ||
       answer !== entry.answer ||
-      JSON.stringify(keywords) !== JSON.stringify(entry.keywords) ||
+      !areKeywordArraysEqual(keywords, entry.keywords) ||
       nextEntry.categoryId !== entry.categoryId
     ) {
       normalizedCount += 1;
@@ -1125,7 +1159,7 @@ function normalizeBackupLearnedEntries(value, warnings) {
       const normalizedKeywords = Array.isArray(nextEntry.keywords)
         ? normalizeRecordKeywords(nextEntry.keywords, { truncateLong: true })
         : [];
-      if (JSON.stringify(normalizedKeywords) !== JSON.stringify(entry.keywords)) {
+      if (!areKeywordArraysEqual(normalizedKeywords, entry.keywords)) {
         modified = true;
       }
       nextEntry.keywords = normalizedKeywords;
@@ -1326,6 +1360,9 @@ export function createFullBackup(
 }
 
 export function parseFullBackup(jsonText) {
+  if (typeof jsonText !== 'string' || !jsonText.trim()) {
+    throw new Error('Tệp backup rỗng hoặc không có dữ liệu.');
+  }
   let parsed;
   try {
     parsed = JSON.parse(jsonText);
@@ -1565,6 +1602,85 @@ function normalizeConflictResolutionChoice(choice) {
   };
 }
 
+function allocateExportRecordId(ids, preferredId, learnedIndex) {
+  let recordId = typeof preferredId === 'string' ? preferredId.trim() : '';
+  if (!recordId || ids.has(recordId)) {
+    let suffix = 1;
+    recordId = `learned-${learnedIndex}-${suffix}`;
+    while (ids.has(recordId)) recordId = `learned-${learnedIndex}-${++suffix}`;
+  }
+  if (typeof ids.add === 'function') ids.add(recordId);
+  return recordId;
+}
+
+function applyVerifiedExportConflict(state, {
+  existingIndex,
+  entry,
+  candidate,
+  learnedId,
+  learnedIndex,
+  resolution,
+}) {
+  const { qaData, ids, semanticIndex, added, resolutions } = state;
+  const existing = qaData[existingIndex];
+  const existingQuestion = getRecordDisplayQuestion(existing);
+
+  if (isSkipConflictResolution(resolution)) {
+    qaData[existingIndex] = stampVerifiedRecord(existing, resolution);
+    resolutions.push(buildResolutionRecord({
+      action: resolution,
+      recordId: existing.id,
+      learnedId,
+      question: candidate.question,
+      previousAnswer: candidate.answer,
+      selectedAnswer: resolution === 'skip' ? null : existing.answer,
+    }));
+    state.skipped += 1;
+    return;
+  }
+
+  if (resolution === 'keep_separate') {
+    const separateId = allocateExportRecordId(ids, learnedId, learnedIndex);
+    const separateRecord = stampVerifiedRecord({
+      id: separateId,
+      keywords: mergeExportKeywords(null, candidate.question, entry.keywords),
+      answer: candidate.answer,
+    }, 'keep_separate');
+    ids.set(separateId, qaData.length);
+    added.push(separateRecord);
+    qaData.push(separateRecord);
+    semanticIndex.addEntry(separateRecord, qaData.length - 1);
+    resolutions.push(buildResolutionRecord({
+      action: 'keep_separate',
+      recordId: separateId,
+      learnedId,
+      question: candidate.question,
+      previousAnswer: existing.answer,
+      selectedAnswer: candidate.answer,
+    }));
+    return;
+  }
+
+  const nextAction = resolution || 'replace';
+  qaData[existingIndex] = stampVerifiedRecord({
+    ...existing,
+    keywords: mergeExportKeywords(existing.keywords, candidate.question, entry.keywords),
+    answer: candidate.answer,
+  }, nextAction);
+  semanticIndex.addEntry(qaData[existingIndex], existingIndex);
+  resolutions.push(buildResolutionRecord({
+    action: 'replace',
+    recordId: existing.id,
+    learnedId,
+    question: candidate.question,
+    ...(existingQuestion && !areQuestionsEquivalent(existingQuestion, candidate.question)
+      ? { previousQuestion: existingQuestion }
+      : {}),
+    previousAnswer: existing.answer,
+    selectedAnswer: candidate.answer,
+  }));
+}
+
 function initExportReportState(baseData, learnedEntries) {
   if (!baseData || typeof baseData !== 'object' || Array.isArray(baseData) ||
     !Array.isArray(baseData.qaData) || !Array.isArray(learnedEntries)) {
@@ -1581,6 +1697,7 @@ function initExportReportState(baseData, learnedEntries) {
     duplicates: [],
     conflicts: [],
     resolutions: [],
+    skipped: 0,
   };
 }
 
@@ -1593,21 +1710,35 @@ function stepExportReportEntry(state, entry, learnedIndex) {
   const cleanQuestion = getRecordDisplayQuestion(entry) || entry.question.trim();
   const candidate = { question: cleanQuestion, answer: entry.answer.trim() };
   const normalizedEntry = cleanQuestion === entry.question ? entry : { ...entry, question: cleanQuestion };
+  const { verified: isVerified, conflictResolution: entryResolution } = normalizeRecordVerification(entry);
   const id = typeof entry.id === 'string' ? entry.id.trim() : '';
   const sameIdIndex = id ? ids.get(id) : undefined;
   if (sameIdIndex !== undefined) {
     const existing = qaData[sameIdIndex];
     const existingQuestion = getRecordDisplayQuestion(existing);
-    if (areQuestionsEquivalent(existingQuestion, candidate.question) ||
-      semanticDuplicate({ question: candidate.question, keywords: entry.keywords }, existing)) {
+    const isEquivalent = areQuestionsEquivalent(existingQuestion, candidate.question) ||
+      semanticDuplicate({ question: candidate.question, keywords: entry.keywords }, existing);
+    if (isEquivalent) {
       if (existing.answer === candidate.answer) {
+        if (isVerified) {
+          qaData[sameIdIndex] = stampVerifiedRecord(existing, entryResolution);
+        }
         duplicates.push({ learnedIndex, entry: normalizedEntry, existingIndex: sameIdIndex, existing, sameAnswer: true });
+      } else if (isVerified && isSkipConflictResolution(entryResolution)) {
+        applyVerifiedExportConflict(state, {
+          existingIndex: sameIdIndex,
+          entry,
+          candidate,
+          learnedId: id,
+          learnedIndex,
+          resolution: entryResolution,
+        });
       } else {
-        qaData[sameIdIndex] = {
+        qaData[sameIdIndex] = stampVerifiedRecord({
           ...existing,
           keywords: mergeExportKeywords(existing.keywords, candidate.question, entry.keywords),
           answer: candidate.answer,
-        };
+        }, entryResolution || 'replace');
         semanticIndex.addEntry(qaData[sameIdIndex], sameIdIndex);
         resolutions.push(buildResolutionRecord({
           action: 'replace',
@@ -1618,6 +1749,17 @@ function stepExportReportEntry(state, entry, learnedIndex) {
           selectedAnswer: candidate.answer,
         }));
       }
+      return;
+    }
+    if (isVerified) {
+      applyVerifiedExportConflict(state, {
+        existingIndex: sameIdIndex,
+        entry,
+        candidate,
+        learnedId: id,
+        learnedIndex,
+        resolution: entryResolution,
+      });
       return;
     }
     conflicts.push({
@@ -1632,18 +1774,39 @@ function stepExportReportEntry(state, entry, learnedIndex) {
   }
   const match = semanticIndex.findMatch(candidate.question, qaData);
   if (match) {
-    const conflict = {
+    if (match.existing.answer === candidate.answer) {
+      if (isVerified) {
+        qaData[match.index] = stampVerifiedRecord(match.existing, entryResolution);
+      }
+      duplicates.push({
+        learnedIndex,
+        entry: normalizedEntry,
+        existingIndex: match.index,
+        existing: { ...match.existing, question: getRecordDisplayQuestion(match.existing) },
+        reason: 'Bản ghi trùng ngữ nghĩa và cùng câu trả lời.',
+        sameAnswer: true,
+      });
+      return;
+    }
+    if (isVerified) {
+      applyVerifiedExportConflict(state, {
+        existingIndex: match.index,
+        entry,
+        candidate,
+        learnedId: id,
+        learnedIndex,
+        resolution: entryResolution,
+      });
+      return;
+    }
+    conflicts.push({
       learnedIndex,
       entry: normalizedEntry,
       existingIndex: match.index,
       existing: { ...match.existing, question: getRecordDisplayQuestion(match.existing) },
-      reason: match.existing.answer === candidate.answer
-        ? 'Bản ghi trùng ngữ nghĩa và cùng câu trả lời.'
-        : 'Câu hỏi gần nghĩa nhưng câu trả lời khác; cần chọn bản ghi giữ lại.',
-      sameAnswer: match.existing.answer === candidate.answer,
-    };
-    if (conflict.sameAnswer) duplicates.push(conflict);
-    else conflicts.push(conflict);
+      reason: 'Câu hỏi gần nghĩa nhưng câu trả lời khác; cần chọn bản ghi giữ lại.',
+      sameAnswer: false,
+    });
     return;
   }
   if (!id || ids.has(id)) {
@@ -1655,6 +1818,7 @@ function stepExportReportEntry(state, entry, learnedIndex) {
     id,
     keywords: mergeExportKeywords(null, candidate.question, entry.keywords),
     answer: candidate.answer,
+    ...pickRecordVerification(entry),
   };
   added.push(record);
   qaData.push(record);
@@ -1662,7 +1826,7 @@ function stepExportReportEntry(state, entry, learnedIndex) {
 }
 
 function finalizeExportReportState(baseData, learnedEntries, state) {
-  const { qaData, added, duplicates, conflicts, resolutions } = state;
+  const { qaData, added, duplicates, conflicts, resolutions, skipped } = state;
   return {
     data: { ...baseData, qaData },
     conflicts,
@@ -1674,7 +1838,7 @@ function finalizeExportReportState(baseData, learnedEntries, state) {
       added: added.length,
       duplicates: duplicates.length,
       conflicts: conflicts.length,
-      skipped: 0,
+      skipped,
       total: qaData.length,
     },
   };
@@ -1734,7 +1898,7 @@ export async function createKnowledgeExportReportAsync(
     if (processed % chunkSize === 0 || processed === total) {
       onProgress?.({ stage: 'scan', processed, total });
       if (yieldBetweenChunks && processed < total) {
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        await yieldToMainThread();
       }
     }
   }
@@ -1774,19 +1938,15 @@ export function resolveKnowledgeExportConflicts(baseData, learnedEntries, resolu
   const ids = new Set(qaData.map((item) => item?.id).filter(Boolean));
   const deletedIndices = new Set();
   const resolvedRecords = [...report.resolutions];
+  const replacedRecordIds = new Set(
+    resolvedRecords
+      .filter((item) => item?.action === 'replace' && item.recordId)
+      .map((item) => item.recordId),
+  );
   let added = report.stats.added;
-  let skipped = 0;
+  let skipped = report.stats.skipped || 0;
 
-  const allocateUniqueId = (preferredId, learnedIndex) => {
-    let recordId = preferredId;
-    if (!recordId || ids.has(recordId)) {
-      let suffix = 1;
-      recordId = `learned-${learnedIndex}-${suffix}`;
-      while (ids.has(recordId)) recordId = `learned-${learnedIndex}-${++suffix}`;
-    }
-    ids.add(recordId);
-    return recordId;
-  };
+  const allocateUniqueId = (preferredId, learnedIndex) => allocateExportRecordId(ids, preferredId, learnedIndex);
 
   report.conflicts.forEach((conflict, index) => {
     const choice = normalizedChoices[index];
@@ -1802,31 +1962,20 @@ export function resolveKnowledgeExportConflicts(baseData, learnedEntries, resolu
       conflict.existingIndex >= 0 &&
       conflict.existingIndex < qaData.length;
 
-    if (choice.action === 'skip') {
-      if (hasExistingTarget) {
-        resolvedRecords.push(buildResolutionRecord({
-          action: 'skip',
-          recordId: qaData[conflict.existingIndex].id,
-          learnedId: requestedId,
-          question: candidate.question,
-          previousAnswer: candidate.answer,
-        }));
-      }
-      skipped += 1;
-      return;
-    }
-
-    if (choice.action === 'keep_existing') {
+    if (isSkipConflictResolution(choice.action)) {
       if (hasExistingTarget) {
         const target = qaData[conflict.existingIndex];
+        const stampedAction = replacedRecordIds.has(target.id) ? 'replace' : choice.action;
+        qaData[conflict.existingIndex] = stampVerifiedRecord(target, stampedAction);
         resolvedRecords.push(buildResolutionRecord({
-          action: 'keep_existing',
+          action: choice.action,
           recordId: target.id,
           learnedId: requestedId,
           question: candidate.question,
           previousAnswer: candidate.answer,
-          selectedAnswer: target.answer,
-          deleteOld: choice.deleteOld,
+          ...(choice.action === 'keep_existing'
+            ? { selectedAnswer: target.answer, deleteOld: choice.deleteOld }
+            : {}),
         }));
       }
       skipped += 1;
@@ -1835,11 +1984,11 @@ export function resolveKnowledgeExportConflicts(baseData, learnedEntries, resolu
 
     if (choice.action === 'keep_separate') {
       const separateId = allocateUniqueId(requestedId, learnedIndex);
-      qaData.push({
+      qaData.push(stampVerifiedRecord({
         id: separateId,
         keywords: mergeExportKeywords(null, candidate.question, entry.keywords),
         answer: candidate.answer,
-      });
+      }, 'keep_separate'));
       added += 1;
       let deletedRecordId = '';
       if (choice.deleteOld && hasExistingTarget) {
@@ -1864,15 +2013,18 @@ export function resolveKnowledgeExportConflicts(baseData, learnedEntries, resolu
       const target = qaData[conflict.existingIndex];
       const previousAnswer = target.answer;
       const previousQuestion = getRecordDisplayQuestion(target);
-      qaData[conflict.existingIndex] = {
+      qaData[conflict.existingIndex] = stampVerifiedRecord({
         ...target,
         keywords: mergeExportKeywords(target.keywords, candidate.question, entry.keywords),
         answer: candidate.answer,
-      };
+      }, 'replace');
+      replacedRecordIds.add(target.id);
+      let deletedRecordId = '';
       if (choice.deleteOld && requestedId && requestedId !== target.id) {
         for (let qIdx = 0; qIdx < qaData.length; qIdx += 1) {
           if (qIdx !== conflict.existingIndex && qaData[qIdx]?.id === requestedId) {
             deletedIndices.add(qIdx);
+            deletedRecordId = requestedId;
           }
         }
       }
@@ -1887,16 +2039,17 @@ export function resolveKnowledgeExportConflicts(baseData, learnedEntries, resolu
         previousAnswer,
         selectedAnswer: candidate.answer,
         deleteOld: choice.deleteOld,
+        deletedRecordId,
       }));
       return;
     }
 
     const addedId = allocateUniqueId(requestedId, learnedIndex);
-    qaData.push({
+    qaData.push(stampVerifiedRecord({
       id: addedId,
       keywords: mergeExportKeywords(null, candidate.question, entry.keywords),
       answer: candidate.answer,
-    });
+    }, 'replace'));
     added += 1;
     resolvedRecords.push(buildResolutionRecord({
       action: 'replace',
@@ -1909,13 +2062,19 @@ export function resolveKnowledgeExportConflicts(baseData, learnedEntries, resolu
     }));
   });
 
+function stripDeletedRecordId(item) {
+  const clone = { ...item };
+  delete clone.deletedRecordId;
+  return clone;
+}
+
   const finalQaData = deletedIndices.size
     ? qaData.filter((_, index) => !deletedIndices.has(index))
     : qaData;
   const remainingIds = new Set(finalQaData.map((item) => item?.id).filter(Boolean));
   const sanitizedResolutions = resolvedRecords.map((item) => (
     item.deletedRecordId && remainingIds.has(item.deletedRecordId)
-      ? (({ deletedRecordId: _removed, ...rest }) => rest)(item)
+      ? stripDeletedRecordId(item)
       : item
   ));
 
@@ -1935,17 +2094,101 @@ export function resolveKnowledgeExportConflicts(baseData, learnedEntries, resolu
   };
 }
 
-export function downloadJsonFile(data, fileName) {
-  const file = new Blob([JSON.stringify(data, null, 2)], {
-    type: 'application/json',
-  });
-  const fileUrl = URL.createObjectURL(file);
+function triggerJsonBlobDownload(blob, fileName) {
+  const fileUrl = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = fileUrl;
   link.download = fileName;
   document.body.appendChild(link);
   link.click();
   link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(fileUrl), 1000);
+  window.setTimeout(() => URL.revokeObjectURL(fileUrl), 60000);
+}
+
+function yieldToMainThread() {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+function hasLargeArraySubtree(value, threshold) {
+  if (!value || typeof value !== 'object') return false;
+  if (Array.isArray(value)) {
+    if (value.length > threshold) return true;
+    return value.some((item) => hasLargeArraySubtree(item, threshold));
+  }
+  return Object.values(value).some((nested) => hasLargeArraySubtree(nested, threshold));
+}
+
+function indentMultilineJson(jsonString, indentUnit) {
+  return indentUnit ? jsonString.replace(/\n/g, `\n${indentUnit}`) : jsonString;
+}
+
+async function appendPrettyJsonParts(parts, value, indentLevel, chunkSize) {
+  const indent = '  '.repeat(indentLevel);
+  if (!hasLargeArraySubtree(value, chunkSize)) {
+    parts.push(indentMultilineJson(JSON.stringify(value, null, 2), indent));
+    return;
+  }
+
+  if (Array.isArray(value)) {
+    if (value.length === 0) {
+      parts.push('[]');
+      return;
+    }
+    const childIndent = '  '.repeat(indentLevel + 1);
+    parts.push('[\n');
+    for (let index = 0; index < value.length; index += 1) {
+      const element = value[index];
+      if (index > 0) parts.push(',\n');
+      parts.push(childIndent);
+      if (element === undefined || typeof element === 'function' || typeof element === 'symbol') {
+        parts.push('null');
+      } else if (hasLargeArraySubtree(element, chunkSize)) {
+        await appendPrettyJsonParts(parts, element, indentLevel + 1, chunkSize);
+      } else {
+        parts.push(indentMultilineJson(JSON.stringify(element, null, 2), childIndent));
+      }
+      if ((index + 1) % chunkSize === 0) {
+        await yieldToMainThread();
+      }
+    }
+    parts.push(`\n${indent}]`);
+    return;
+  }
+
+  const serializableKeys = Object.keys(value).filter((key) => {
+    const prop = value[key];
+    return prop !== undefined && typeof prop !== 'function' && typeof prop !== 'symbol';
+  });
+  if (serializableKeys.length === 0) {
+    parts.push('{}');
+    return;
+  }
+  const childIndent = '  '.repeat(indentLevel + 1);
+  parts.push('{\n');
+  for (let index = 0; index < serializableKeys.length; index += 1) {
+    const key = serializableKeys[index];
+    if (index > 0) parts.push(',\n');
+    parts.push(`${childIndent}${JSON.stringify(key)}: `);
+    await appendPrettyJsonParts(parts, value[key], indentLevel + 1, chunkSize);
+  }
+  parts.push(`\n${indent}}`);
+}
+
+export async function serializeJsonBlobAsync(data, { chunkSize = 500 } = {}) {
+  const parts = [];
+  await appendPrettyJsonParts(parts, data, 0, chunkSize);
+  return new Blob(parts, { type: 'application/json' });
+}
+
+export async function downloadJsonFileAsync(data, fileName, { chunkSize = 500 } = {}) {
+  const file = await serializeJsonBlobAsync(data, { chunkSize });
+  triggerJsonBlobDownload(file, fileName);
+}
+
+export function downloadJsonFile(data, fileName) {
+  const file = new Blob([JSON.stringify(data, null, 2)], {
+    type: 'application/json',
+  });
+  triggerJsonBlobDownload(file, fileName);
 }
 

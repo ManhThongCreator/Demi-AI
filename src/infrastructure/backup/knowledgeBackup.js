@@ -232,6 +232,7 @@ async function* readLines(file) {
     const reader = file.stream().getReader();
     const decoder = new TextDecoder();
     let pending = '';
+    let finished = false;
     try {
       while (true) {
         const { value, done } = await reader.read();
@@ -242,10 +243,16 @@ async function* readLines(file) {
           pending = pending.slice(newline + 1);
           if (current.trim()) yield current;
         }
-        if (done) break;
+        if (done) {
+          finished = true;
+          break;
+        }
       }
       if (pending.trim()) yield pending;
     } finally {
+      if (!finished) {
+        await reader.cancel?.().catch(() => {});
+      }
       reader.releaseLock();
     }
     return;
@@ -260,13 +267,19 @@ async function* readLines(file) {
 }
 
 async function* iterateVerifiedStreamRecords(file, { allowedSources = KNOWLEDGE_SOURCES } = {}) {
+  if (Number.isFinite(file?.size) && file.size <= 0) {
+    throw new Error('Tệp backup streaming rỗng hoặc không có dữ liệu.');
+  }
+
   let header = null;
   let end = null;
   let chunkIndex = 0;
   let totalItems = 0;
   let chain = '0'.repeat(64);
+  let sawAnyLine = false;
 
   for await (const rawLine of readLines(file)) {
+    sawAnyLine = true;
     let item;
     try { item = JSON.parse(rawLine); }
     catch { throw new Error('Backup chứa dòng JSON không hợp lệ.'); }
@@ -327,6 +340,9 @@ async function* iterateVerifiedStreamRecords(file, { allowedSources = KNOWLEDGE_
     throw new Error('Backup chứa loại dòng không được hỗ trợ.');
   }
 
+  if (!sawAnyLine) {
+    throw new Error('Tệp backup streaming rỗng hoặc không có dữ liệu.');
+  }
   if (!header || !end || end.chunks !== chunkIndex || end.records !== totalItems ||
     end.rootChecksum !== chain) {
     throw new Error('Manifest cuối backup không khớp; dữ liệu có thể bị thiếu hoặc bị sửa đổi.');
@@ -715,6 +731,7 @@ export async function restoreKnowledgeStreamToGeneration(file, {
       recordBatch = [];
       const res = await repo.putRecords(currentBatch, {
         conflictPolicy: 'skip',
+        respectVerified: false,
         batchSize: Math.max(batchSize, currentBatch.length),
       });
       if (res.skipped > 0) {
@@ -895,7 +912,11 @@ async function commitStagedRestoreToGeneration(database, restoreId, {
       }
 
       if (records.length) {
-        const res = await repo.putRecords(records, { conflictPolicy: 'skip', batchSize: Math.max(250, records.length) });
+        const res = await repo.putRecords(records, {
+          conflictPolicy: 'skip',
+          respectVerified: false,
+          batchSize: Math.max(250, records.length),
+        });
         if (res.skipped > 0) throw new Error('Staging chứa bản ghi bị trùng.');
         expectedRecordCount += res.written;
       }

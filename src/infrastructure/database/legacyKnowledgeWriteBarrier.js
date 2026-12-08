@@ -6,6 +6,8 @@ export const GENERATION_CUTOVER_KEY = 'knowledge:generation-cutover-v1';
 export const GENERATION_JOURNAL_PREFIX = 'knowledge:generation-journal:';
 export const GENERATION_MIGRATION_PREFIX = 'knowledge:generation-migration:';
 export const GENERATION_CLEANUP_PREFIX = 'knowledge:generation-cleanup:';
+export const CUSTOM_LEGACY_MIGRATION_KEY = 'legacy-custom-migration-v1';
+export const LEARNED_LEGACY_MIGRATION_KEY = 'legacy-learned-migration-v1';
 
 const RESERVED_EXACT_METADATA_KEYS = new Set([
   LEGACY_KNOWLEDGE_WRITE_BARRIER_KEY,
@@ -227,4 +229,37 @@ export async function getLegacyKnowledgeWriteRevision(database) {
   const revision = record?.value;
   return Number.isSafeInteger(revision) && revision >= 0 ? revision : 0;
 }
+
+export async function attachCachedPretrainedEmbeddings(records, knownMetadata, getMetadataFn, getEmbeddingInput) {
+  try {
+    if (!Array.isArray(records) || !records.length) return;
+    const metadata = knownMetadata || await getMetadataFn?.();
+    if (!metadata?.ready) return;
+    const embedding = await import('../../engines/retrieval/pretrainedEmbedding.js');
+    const vectors = await embedding.embedTextsPretrained(records.map(getEmbeddingInput));
+    if (!vectors) return;
+    for (let index = 0; index < records.length; index += 1) {
+      const vector = vectors[index];
+      records[index].pretrainedEmbedding = embedding.quantizePretrainedEmbedding(vector);
+      records[index].pretrainedVectorKeys = embedding.pretrainedEmbeddingKeys(vector);
+      records[index].pretrainedEmbeddingVersion = embedding.PRETRAINED_EMBEDDING_VERSION;
+    }
+  } catch {
+    // Fallback cleanly to deterministic lexical/subword indexes if model cache is unavailable.
+  }
+}
+
+export async function attachCachedPretrainedEmbeddingsInBatches(records, getMetadataFn, getEmbeddingInput, batchSize = 16) {
+  const metadata = await getMetadataFn?.();
+  if (!metadata?.ready || !Array.isArray(records) || !records.length) return;
+  for (let offset = 0; offset < records.length; offset += batchSize) {
+    await attachCachedPretrainedEmbeddings(
+      records.slice(offset, offset + batchSize),
+      metadata,
+      getMetadataFn,
+      getEmbeddingInput,
+    );
+  }
+}
+
 

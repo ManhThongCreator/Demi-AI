@@ -1,19 +1,23 @@
 import {
-  KNOWLEDGE_SOURCES,
   assertValidKnowledgeSource,
   buildRecordSearchTokens,
   collectUniqueApprovedRecords,
   createRecordVersionSnapshot,
+  getNextMonotonicVersionTimestamp,
   getRecordEmbeddingInput,
   hasValidKnowledgeHistoryEntries,
+  KNOWLEDGE_SOURCES,
   matchesRecordCategory,
   matchesRecordSearchQuery,
   mergeHybridRankedCandidates,
+  mergePretrainedEmbeddingSnapshot,
   normalizeCategoryFilter,
+  normalizeKnowledgeRecordBase,
   normalizeSearchText,
   normalizeText,
   rankLexicalCandidates,
   rankVectorMatches,
+  resolveRecordConflictPolicy,
   selectRarestKeys,
   uniqueTrimmedStrings,
 } from '../../utils/textNormalization.js';
@@ -27,6 +31,8 @@ import {
 } from './generationIndexing.js';
 import {
   abortIdbTransactionSafely,
+  attachCachedPretrainedEmbeddings,
+  attachCachedPretrainedEmbeddingsInBatches,
   createLegacyKnowledgeWriteTransaction,
   createUniqueId,
   GENERATION_CUTOVER_KEY,
@@ -331,14 +337,6 @@ function createKnowledgeVersion(record, source, {
   };
 }
 
-function getNextVersionTimestamp(versions) {
-  const latestTimestamp = versions.reduce((latest, version) => {
-    const timestamp = Date.parse(version.recordedAt || '');
-    return Number.isFinite(timestamp) ? Math.max(latest, timestamp) : latest;
-  }, 0);
-  return new Date(Math.max(Date.now(), latestTimestamp + 1)).toISOString();
-}
-
 function queueVersionChange(versionStore, existingVersions, current, next, source) {
   const currentSignature = current ? JSON.stringify(createRecordVersionSnapshot(current)) : null;
   const nextContent = createRecordVersionSnapshot(next);
@@ -350,7 +348,7 @@ function queueVersionChange(versionStore, existingVersions, current, next, sourc
   if (current && !baseVersion) {
     baseVersion = createKnowledgeVersion(current, source, {
       status: 'superseded',
-      recordedAt: getNextVersionTimestamp(existingVersions),
+      recordedAt: getNextMonotonicVersionTimestamp(existingVersions),
     });
     versionStore.put(baseVersion);
     existingVersions.push(baseVersion);
@@ -364,78 +362,23 @@ function queueVersionChange(versionStore, existingVersions, current, next, sourc
   }
   versionStore.put(createKnowledgeVersion(next, source, {
     basedOnVersionId: baseVersion?.versionId,
-    recordedAt: getNextVersionTimestamp(existingVersions),
+    recordedAt: getNextMonotonicVersionTimestamp(existingVersions),
   }));
 }
 
 export function normalizeKnowledgeRecord(record, source = 'pack') {
-  if (!record || typeof record !== 'object' || Array.isArray(record)) {
-    throw new TypeError('Bản ghi kiến thức phải là một object.');
-  }
-
-  const rawId = typeof record.id === 'string' ? record.id.trim() : '';
-  if (!rawId) throw new Error('Bản ghi kiến thức cần ID không được để trống.');
-  const packId = source === 'pack' && typeof record.packId === 'string' ? record.packId : null;
-  const packPrefix = packId ? `${packId}:` : '';
-  const id = source === 'pack' && packId
-    ? (rawId.startsWith(packPrefix) ? rawId : `${packId}:${rawId}`)
-    : rawId;
-  const question = typeof record.question === 'string' && record.question.trim()
-    ? record.question.trim()
-    : (typeof record.title === 'string' && record.title.trim()
-      ? record.title.trim()
-      : (Array.isArray(record.keywords) ? record.keywords.join(' ').trim() : ''));
-  const answer = typeof record.answer === 'string'
-    ? record.answer.trim()
-    : (typeof record.content === 'string' ? record.content.trim() : '');
-
-  if (!id || id.length > 160) {
-    throw new Error('Bản ghi kiến thức cần ID hợp lệ (tối đa 160 ký tự).');
-  }
-  if (!question || question.length > 5000) {
-    throw new Error(`Bản ghi "${id}" cần câu hỏi hoặc tiêu đề (tối đa 5.000 ký tự).`);
-  }
-  if (!answer || answer.length > 100000) {
-    throw new Error(`Bản ghi "${id}" cần nội dung trả lời (tối đa 100.000 ký tự).`);
-  }
-  assertKnowledgeSource(source);
-
-  const aliases = uniqueTrimmedStrings([
-    ...(Array.isArray(record.aliases) ? record.aliases : []),
-    ...(Array.isArray(record.keywords) ? record.keywords : []),
-  ], 100);
-  const searchFields = buildKnowledgeSearchFields({
-    ...record,
-    id,
-    source,
-    question,
-    answer,
-    aliases,
+  const { normalized, aliases } = normalizeKnowledgeRecordBase(record, source, {
+    messages: {
+      invalidSource: `Nguồn kiến thức không hợp lệ: ${source}.`,
+    },
   });
-
   return {
-    ...record,
-    id,
-    source,
-    packId,
-    question,
-    answer,
-    keywords: uniqueTrimmedStrings(record.keywords || aliases, 100),
-    aliases,
-    ...searchFields,
-    locale: typeof record.locale === 'string' ? record.locale : 'vi',
-    categoryId: typeof record.categoryId === 'string'
-      ? record.categoryId
-      : (typeof record.category === 'string' ? record.category : 'general'),
-    status: record.status === undefined || record.status === 'approved' || record.status === 'published'
-      ? 'approved'
-      : 'pending',
-    trustLevel: ['user_provided', 'curated', 'source_verified'].includes(record.trustLevel)
-      ? record.trustLevel
-      : 'user_provided',
-    updatedAt: typeof record.updatedAt === 'string'
-      ? record.updatedAt
-      : new Date().toISOString(),
+    ...normalized,
+    vectorKeys: getOfflineVectorKeys([
+      normalized.question,
+      normalized.answer,
+      ...aliases,
+    ].join(' ')),
   };
 }
 
@@ -444,39 +387,24 @@ export function normalizeKnowledgeRecord(record, source = 'pack') {
  * text used to calculate the vector is still current. Never write a stale
  * snapshot over user-authored fields.
  */
-export function mergePretrainedEmbeddingIntoCurrentRecord(current, indexedSnapshot, embeddingFields) {
-  if (!current || !indexedSnapshot ||
-    getRecordEmbeddingInput(current) !== getRecordEmbeddingInput(indexedSnapshot)) {
-    return null;
-  }
-  return { ...current, ...embeddingFields };
-}
+export const mergePretrainedEmbeddingIntoCurrentRecord = mergePretrainedEmbeddingSnapshot;
 
 async function addCachedPretrainedEmbeddings(records, knownMetadata = null) {
-  try {
-    const metadata = knownMetadata || await getPretrainedEmbeddingMetadata();
-    if (!metadata?.ready) return;
-    const embedding = await import('../../engines/retrieval/pretrainedEmbedding.js');
-    const vectors = await embedding.embedTextsPretrained(records.map(getRecordEmbeddingInput));
-    if (!vectors) return;
-    for (let index = 0; index < records.length; index += 1) {
-      const vector = vectors[index];
-      records[index].pretrainedEmbedding = embedding.quantizePretrainedEmbedding(vector);
-      records[index].pretrainedVectorKeys = embedding.pretrainedEmbeddingKeys(vector);
-      records[index].pretrainedEmbeddingVersion = embedding.PRETRAINED_EMBEDDING_VERSION;
-    }
-  } catch {
-    // The deterministic lexical/subword index remains available when the
-    // pretrained model has not been downloaded or browser cache is unavailable.
-  }
+  return attachCachedPretrainedEmbeddings(
+    records,
+    knownMetadata,
+    getPretrainedEmbeddingMetadata,
+    getRecordEmbeddingInput,
+  );
 }
 
 async function addCachedPretrainedEmbeddingsInBatches(records, batchSize = 16) {
-  const metadata = await getPretrainedEmbeddingMetadata();
-  if (!metadata?.ready) return;
-  for (let offset = 0; offset < records.length; offset += batchSize) {
-    await addCachedPretrainedEmbeddings(records.slice(offset, offset + batchSize), metadata);
-  }
+  return attachCachedPretrainedEmbeddingsInBatches(
+    records,
+    getPretrainedEmbeddingMetadata,
+    getRecordEmbeddingInput,
+    batchSize,
+  );
 }
 
 async function readGenerationRouting(database, {
@@ -630,6 +558,7 @@ async function syncLegacySourceFromGeneration(database, generationId, source) {
  *   source?: string,
  *   batchSize?: number,
  *   conflictPolicy?: 'replace' | 'skip',
+ *   respectVerified?: boolean,
  *   bypassGenerationRouting?: boolean,
  *   onProgress?: (progress: {
  *     written: number,
@@ -644,8 +573,10 @@ export async function putKnowledgeRecords(records, {
   source = 'pack',
   batchSize = KNOWLEDGE_BATCH_SIZE,
   conflictPolicy = 'replace',
+  respectVerified = true,
   onProgress,
   bypassGenerationRouting = false,
+  prenormalized = false,
 } = {}) {
   if (!Array.isArray(records)) {
     throw new TypeError('Danh sách kiến thức phải là một mảng.');
@@ -660,13 +591,17 @@ export async function putKnowledgeRecords(records, {
     throw new TypeError('onProgress phải là một hàm.');
   }
 
-  const normalized = records.map((record) => normalizeKnowledgeRecord(record, source));
-  const ids = new Set();
-  for (const record of normalized) {
-    if (ids.has(record.id)) {
-      throw new Error(`ID bị trùng trong dữ liệu: ${record.id}.`);
+  const normalized = prenormalized
+    ? records
+    : records.map((record) => normalizeKnowledgeRecord(record, source));
+  if (!prenormalized) {
+    const ids = new Set();
+    for (const record of normalized) {
+      if (ids.has(record.id)) {
+        throw new Error(`ID bị trùng trong dữ liệu: ${record.id}.`);
+      }
+      ids.add(record.id);
     }
-    ids.add(record.id);
   }
 
   const database = await openKnowledgeDatabase();
@@ -676,10 +611,19 @@ export async function putKnowledgeRecords(records, {
       source,
       batchSize,
       conflictPolicy,
+      respectVerified,
       onProgress,
+      prenormalized: true,
     });
     if (routing.cutover.dualWriteLegacy) {
-      await putKnowledgeRecords(normalized, { source, batchSize, conflictPolicy, bypassGenerationRouting: true });
+      await putKnowledgeRecords(normalized, {
+        source,
+        batchSize,
+        conflictPolicy,
+        respectVerified,
+        bypassGenerationRouting: true,
+        prenormalized: true,
+      });
     }
     return result;
   }
@@ -693,21 +637,22 @@ export async function putKnowledgeRecords(records, {
     const batch = normalized.slice(offset, offset + batchSize);
     if (pretrainedMetadata?.ready) await addCachedPretrainedEmbeddings(batch, pretrainedMetadata);
     const transaction = createLegacyKnowledgeWriteTransaction(database, [KNOWLEDGE_STORE], {
-      journalMutation: { op: 'putRecords', records: batch, source, conflictPolicy },
+      journalMutation: { op: 'putRecords', records: batch, source, conflictPolicy, respectVerified },
     });
     const completed = transactionResult(transaction);
     const store = transaction.objectStore(KNOWLEDGE_STORE);
     let batchWritten = 0;
     let batchSkipped = 0;
 
-    if (conflictPolicy === 'replace') {
-      for (const record of batch) {
+    for (const record of batch) {
+      const effectivePolicy = respectVerified
+        ? resolveRecordConflictPolicy(record, conflictPolicy)
+        : conflictPolicy;
+      if (effectivePolicy === 'replace') {
         const request = store.put(record);
         request.onsuccess = () => { batchWritten += 1; };
         request.onerror = () => abortIdbTransactionSafely(transaction);
-      }
-    } else {
-      for (const record of batch) {
+      } else {
         const lookup = store.get([record.source, record.id]);
         lookup.onsuccess = () => {
           if (lookup.result) {
@@ -1253,7 +1198,9 @@ async function replaceKnowledgeRecordsByIndex({
     const nextById = new Map(normalized.map((record) => [record.id, record]));
     const recordIds = new Set([...currentById.keys(), ...nextById.keys()]);
 
-    for (const current of recordsRequest.result) store.delete([current.source, current.id]);
+    for (const current of recordsRequest.result) {
+      if (!nextById.has(current.id)) store.delete([current.source, current.id]);
+    }
     for (const id of recordIds) {
       const current = currentById.get(id) || null;
       const next = nextById.get(id) || null;
@@ -1293,7 +1240,7 @@ export async function replaceKnowledgeSource(source, records, { bypassGeneration
   const database = await openKnowledgeDatabase();
   const routing = await readGenerationRouting(database, { bypassGenerationRouting });
   if (routing.active) {
-    const result = await routing.writeRepo.replaceKnowledgeSource(source, normalized);
+    const result = await routing.writeRepo.replaceKnowledgeSource(source, normalized, { prenormalized: true });
     if (routing.cutover.dualWriteLegacy) {
       await syncLegacySourceFromGeneration(database, routing.pointer.generationId, source);
     }
@@ -1331,7 +1278,7 @@ export async function replaceKnowledgePack(packId, records, { bypassGenerationRo
   const database = await openKnowledgeDatabase();
   const routing = await readGenerationRouting(database, { bypassGenerationRouting });
   if (routing.active) {
-    const result = await routing.writeRepo.replaceKnowledgePack(packId, records);
+    const result = await routing.writeRepo.replaceKnowledgePack(packId, normalized, { prenormalized: true });
     if (routing.cutover.dualWriteLegacy) {
       await syncLegacySourceFromGeneration(database, routing.pointer.generationId, 'pack');
     }

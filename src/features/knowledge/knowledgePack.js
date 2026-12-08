@@ -14,7 +14,7 @@ import {
 } from '../../infrastructure/database/repositories.js';
 import {
   createKnowledgeExportReportAsync,
-  downloadJsonFile,
+  downloadJsonFileAsync,
   getKnowledgeOverrides,
   parseKnowledgeFile,
   resolveKnowledgeExportConflicts,
@@ -25,7 +25,11 @@ import {
   formatErrorMessage,
   formatLocaleCount,
   getRecordDisplayQuestion,
+  isSkipConflictResolution,
+  normalizeRecordVerification,
   normalizeText,
+  pickRecordVerification,
+  stampVerifiedRecord,
 } from '../../utils/textNormalization.js';
 import { sha256Hex } from '../../infrastructure/database/legacyKnowledgeWriteBarrier.js';
 export { sha256Hex };
@@ -55,8 +59,81 @@ function normalizeResolutionRecord(item) {
   return record;
 }
 
-export async function createVerifiedKnowledgeExport(data, resolutions = []) {
-  const output = { ...data };
+function buildExportVerificationOptions(baseData, entries) {
+  const baseIds = new Set(
+    Array.isArray(baseData?.qaData)
+      ? baseData.qaData.map((item) => item?.id).filter((id) => typeof id === 'string' && id.trim())
+      : [],
+  );
+  const learnedIds = new Set(
+    Array.isArray(entries)
+      ? entries.map((item) => item?.id).filter((id) => typeof id === 'string' && id.trim())
+      : [],
+  );
+  return { baseIds, learnedIds };
+}
+
+async function yieldExportChunk() {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+function stampExportedEntry(entry, resolutionActionById, baseIds, learnedIds) {
+  if (!entry || typeof entry !== 'object') return entry;
+  const { verified, conflictResolution } = normalizeRecordVerification(entry);
+  if (verified && conflictResolution) {
+    return entry.verified === true && entry.conflictResolution === conflictResolution
+      ? entry
+      : stampVerifiedRecord(entry, conflictResolution);
+  }
+
+  const id = typeof entry.id === 'string' ? entry.id.trim() : '';
+  const resolvedAction = id ? resolutionActionById.get(id) : null;
+  if (resolvedAction) {
+    return stampVerifiedRecord(entry, resolvedAction);
+  }
+  if (learnedIds?.has(id)) {
+    return stampVerifiedRecord(entry, conflictResolution || 'replace');
+  }
+  if (baseIds?.has(id)) {
+    return stampVerifiedRecord(entry, conflictResolution || 'keep_existing');
+  }
+  return stampVerifiedRecord(entry, conflictResolution || 'replace');
+}
+
+async function stampExportedQaDataAsync(
+  qaData,
+  resolutions = [],
+  { baseIds = null, learnedIds = null, chunkSize = 2000 } = {},
+) {
+  const resolutionActionById = new Map();
+  if (Array.isArray(resolutions)) {
+    for (const item of resolutions) {
+      if (item && typeof item.recordId === 'string' && item.recordId.trim() && item.action) {
+        resolutionActionById.set(item.recordId.trim(), item.action);
+      }
+    }
+  }
+
+  const stamped = new Array(qaData.length);
+  for (let index = 0; index < qaData.length; index += 1) {
+    stamped[index] = stampExportedEntry(qaData[index], resolutionActionById, baseIds, learnedIds);
+    if ((index + 1) % chunkSize === 0 && index + 1 < qaData.length) {
+      await yieldExportChunk();
+    }
+  }
+  return stamped;
+}
+
+/**
+ * @param {Record<string, any>} data
+ * @param {Array<Record<string, any>>} [resolutions]
+ * @param {{ baseIds?: Set<string> | null, learnedIds?: Set<string> | null }} [options]
+ */
+export async function createVerifiedKnowledgeExport(data, resolutions = [], options = {}) {
+  const stampedQaData = Array.isArray(data?.qaData)
+    ? await stampExportedQaDataAsync(data.qaData, resolutions, options)
+    : data?.qaData;
+  const output = { ...data, qaData: stampedQaData };
   delete output.demiResolution;
   if (!Array.isArray(resolutions) || resolutions.length === 0) return output;
   const records = resolutions.map(normalizeResolutionRecord);
@@ -73,16 +150,32 @@ export async function createVerifiedKnowledgeExport(data, resolutions = []) {
   };
 }
 
+/**
+ * @param {Record<string, any>} baseData
+ * @param {Array<Record<string, any>>} entries
+ * @param {Record<string, any>} [options]
+ */
 export async function prepareVerifiedExportReport(baseData, entries, options = {}) {
   const report = await createKnowledgeExportReportAsync(baseData, entries, options);
   let verifiedData = null;
   if (!report.conflicts.length) {
     options.onProgress?.({ stage: 'sign', processed: entries.length, total: entries.length });
-    verifiedData = await createVerifiedKnowledgeExport(report.data, report.resolutions);
+    verifiedData = await createVerifiedKnowledgeExport(
+      report.data,
+      report.resolutions,
+      buildExportVerificationOptions(baseData, entries),
+    );
   }
   return { report, verifiedData };
 }
 
+/**
+ * @param {Record<string, any>} baseData
+ * @param {Array<Record<string, any>>} entries
+ * @param {Array<string | Record<string, any>>} choices
+ * @param {Record<string, any> | null} [precomputedReport]
+ * @param {((progress: Record<string, any>) => void) | null} [onProgress]
+ */
 export async function resolveVerifiedExportReport(
   baseData,
   entries,
@@ -96,7 +189,11 @@ export async function resolveVerifiedExportReport(
   let verifiedData = null;
   if (!report.conflicts.length) {
     onProgress?.({ stage: 'sign', processed: total, total });
-    verifiedData = await createVerifiedKnowledgeExport(report.data, report.resolutions);
+    verifiedData = await createVerifiedKnowledgeExport(
+      report.data,
+      report.resolutions,
+      buildExportVerificationOptions(baseData, entries),
+    );
   }
   return { report, verifiedData };
 }
@@ -121,6 +218,7 @@ export async function verifyKnowledgeExportResolution(data) {
         typeof entry.deletedRecordId === 'string' && entry.deletedRecordId.trim())
       .map((entry) => entry.deletedRecordId)
   );
+  const finalResolutionByRecordId = new Map();
   for (const item of manifest.resolutions) {
     if (!item || !RESOLUTION_ACTIONS.includes(item.action) ||
       typeof item.recordId !== 'string' || !item.recordId.trim() ||
@@ -136,19 +234,23 @@ export async function verifyKnowledgeExportResolution(data) {
       throw new Error('Bản ghi xác minh xung đột bị sai cấu trúc.');
     }
     if (item.action !== 'skip') {
-      if (item.action === 'keep_existing' && deletedRecordIds.has(item.recordId)) {
+      if (deletedRecordIds.has(item.recordId)) {
         if (ids.has(item.recordId)) {
           throw new Error('Bản ghi cũ được đánh dấu xóa vẫn tồn tại trong tệp; tệp có thể đã bị sửa hoặc hỏng.');
         }
+        finalResolutionByRecordId.delete(item.recordId);
       } else {
-        const selected = ids.get(item.recordId);
-        if (!selected || selected.answer !== item.selectedAnswer) {
-          throw new Error('Câu trả lời đã chọn không khớp dữ liệu trong tệp; tệp có thể đã bị sửa hoặc hỏng.');
-        }
+        finalResolutionByRecordId.set(item.recordId, item);
       }
       if (item.deletedRecordId && item.deletedRecordId !== item.recordId && ids.has(item.deletedRecordId)) {
         throw new Error('Bản ghi cũ được đánh dấu xóa vẫn tồn tại trong tệp; tệp có thể đã bị sửa hoặc hỏng.');
       }
+    }
+  }
+  for (const [recordId, item] of finalResolutionByRecordId.entries()) {
+    const selected = ids.get(recordId);
+    if (!selected || selected.answer !== item.selectedAnswer) {
+      throw new Error('Câu trả lời đã chọn không khớp dữ liệu trong tệp; tệp có thể đã bị sửa hoặc hỏng.');
     }
   }
   const payload = JSON.stringify({ qaData: data.qaData, resolutions: manifest.resolutions });
@@ -265,6 +367,9 @@ export async function installKnowledgePack({ manifest, file }) {
   validateManifest(manifest);
   if (!file || typeof file.arrayBuffer !== 'function' || !Number.isFinite(file.size)) {
     throw new TypeError('Cần chọn tệp gói kiến thức hợp lệ.');
+  }
+  if (file.size <= 0) {
+    throw new Error('Tệp gói kiến thức rỗng hoặc không có dữ liệu.');
   }
   if (file.size > MAX_KNOWLEDGE_PACK_BYTES) {
     throw new Error(`Gói vượt giới hạn ${MAX_KNOWLEDGE_PACK_BYTES / 1024 / 1024} MB.`);
@@ -471,10 +576,25 @@ export function createKnowledgeController({
       getAllLearnedKnowledge(),
     ]);
 
-    let nextCustomEntries = importedEntries
-      ? getKnowledgeOverrides(knowledgeData.qaData, importedEntries)
-          .filter((entry) => !customIdsToDelete.has(entry.id))
-      : previousCustomEntries.filter((entry) => !customIdsToDelete.has(entry.id));
+    let nextCustomEntries;
+    if (isImport) {
+      const previousCustomById = new Map(previousCustomEntries.map((entry) => [entry.id, entry]));
+      nextCustomEntries = [];
+      for (const entry of getKnowledgeOverrides(knowledgeData.qaData, importedEntries)) {
+        if (customIdsToDelete.has(entry.id)) continue;
+        if (
+          entry?.verified === true &&
+          isSkipConflictResolution(entry.conflictResolution) &&
+          previousCustomById.has(entry.id)
+        ) {
+          nextCustomEntries.push(previousCustomById.get(entry.id));
+        } else {
+          nextCustomEntries.push(entry);
+        }
+      }
+    } else {
+      nextCustomEntries = previousCustomEntries.filter((entry) => !customIdsToDelete.has(entry.id));
+    }
 
     let customReplacedCount = 0;
     if (!isImport && replacedRecordIds.size > 0 && Array.isArray(exportedEntries)) {
@@ -494,15 +614,32 @@ export function createKnowledgeController({
           question: resolution?.question || getRecordDisplayQuestion(exportedEntry),
           keywords: exportedEntry.keywords || [],
           answer: exportedEntry.answer,
+          ...pickRecordVerification(exportedEntry),
         });
         customReplacedCount += 1;
       }
       nextCustomEntries = [...upsertedCustom.values()];
     }
 
+    const resolutionActionByLearnedId = new Map();
+    if (!isImport && Array.isArray(resolutions)) {
+      for (const item of resolutions) {
+        if (item?.learnedId && item.action) {
+          resolutionActionByLearnedId.set(item.learnedId, item.action);
+        }
+      }
+    }
+
+    let learnedVerificationUpdated = false;
     const nextLearnedEntries = filterRemainingLearnedEntries(previousLearnedEntries, {
       learnedIdsToDelete,
       learnedPairsToDelete,
+    }).map((entry) => {
+      const action = entry?.id ? resolutionActionByLearnedId.get(entry.id) : null;
+      if (!action) return entry;
+      if (entry.verified === true && entry.conflictResolution === action) return entry;
+      learnedVerificationUpdated = true;
+      return stampVerifiedRecord(entry, action);
     });
 
     const deletedBundledIds = [...bundledIdsToDelete];
@@ -513,7 +650,8 @@ export function createKnowledgeController({
     const customChanged = importedEntries !== null ||
       customReplacedCount > 0 ||
       nextCustomEntries.length !== previousCustomEntries.length;
-    const learnedChanged = nextLearnedEntries.length !== previousLearnedEntries.length;
+    const learnedChanged = learnedVerificationUpdated ||
+      nextLearnedEntries.length !== previousLearnedEntries.length;
 
     let customWritten = false;
     let bundledAttempted = false;
@@ -590,6 +728,9 @@ export function createKnowledgeController({
 
     reportExportProgress({ stage: 'import-load', processed: 0, total: 3, label: 'Đang đọc tệp JSON kiến thức...' });
     try {
+      if (file.size <= 0) {
+        throw new Error('Tệp JSON rỗng hoặc không có dữ liệu.');
+      }
       if (file.size > MAX_KNOWLEDGE_PACK_BYTES) {
         throw new Error('Tệp vượt quá giới hạn 32 MB.');
       }
@@ -629,13 +770,20 @@ export function createKnowledgeController({
       if (!manifestFile || !dataFile) {
         throw new Error('Chọn đồng thời tệp manifest.json và tệp dữ liệu .jsonl.');
       }
+      if (manifestFile.size <= 0 || dataFile.size <= 0) {
+        throw new Error('Tệp manifest.json hoặc dữ liệu .jsonl đang rỗng.');
+      }
       if (manifestFile.size + dataFile.size > MAX_KNOWLEDGE_PACK_BYTES) {
         throw new Error(`Tổng dung lượng gói vượt ${MAX_KNOWLEDGE_PACK_BYTES / 1024 / 1024} MB.`);
       }
 
       setIsDataLoading(true);
       reportExportProgress({ stage: 'pack-verify', processed: 0, total: 2, label: 'Đang kiểm tra manifest và checksum gói kiến thức...' });
-      const manifest = JSON.parse(await manifestFile.text());
+      const manifestText = await manifestFile.text();
+      if (!manifestText.trim()) {
+        throw new Error('Tệp manifest.json rỗng.');
+      }
+      const manifest = JSON.parse(manifestText);
       if (!indexReadyRef.current || !searchClientRef.current) {
         throw new Error('Kho tìm kiếm cục bộ chưa sẵn sàng. Hãy tải lại ứng dụng trước khi cài gói.');
       }
@@ -680,14 +828,15 @@ export function createKnowledgeController({
         question: getRecordDisplayQuestion(item),
         keywords: item.keywords || [],
         answer: item.answer,
+        ...pickRecordVerification(item),
       });
     });
     return [...entriesById.values()];
   };
 
-  const confirmAndDownloadExport = (data, confirmMessage) => {
+  const confirmAndDownloadExport = async (data, confirmMessage) => {
     if (!window.confirm(confirmMessage)) return false;
-    downloadJsonFile(data, 'demi-knowledge.json');
+    await downloadJsonFileAsync(data, 'demi-knowledge.json');
     return true;
   };
 
@@ -724,7 +873,9 @@ export function createKnowledgeController({
       return prev &&
         prev.id === entry.id &&
         prev.question === entry.question &&
-        prev.answer === entry.answer;
+        prev.answer === entry.answer &&
+        Boolean(prev.verified) === Boolean(entry.verified) &&
+        (prev.conflictResolution ?? null) === (entry.conflictResolution ?? null);
     }),
   );
 
@@ -809,7 +960,11 @@ export function createKnowledgeController({
       }
 
       lastExportContext = null;
-      const finalData = verifiedData || await createVerifiedKnowledgeExport(report.data, report.resolutions);
+      const finalData = verifiedData || await createVerifiedKnowledgeExport(
+        report.data,
+        report.resolutions,
+        buildExportVerificationOptions(knowledgeData, entries),
+      );
 
       if (setPendingExportConfirm) {
         setPendingExportConfirm({
@@ -829,7 +984,7 @@ export function createKnowledgeController({
         conflicts,
         total,
       } = report.stats;
-      if (!confirmAndDownloadExport(
+      if (!await confirmAndDownloadExport(
         finalData,
         `Thống kê Export\n- Bản ghi gốc: ${original}\n- Bản ghi đã học: ${learned}\n- Bản ghi mới: ${added}\n- Bản ghi trùng đã xử lý: ${duplicates}\n- Xung đột: ${conflicts}\n- Tổng sau hợp nhất: ${total}\n\nBạn muốn tiếp tục tải JSON?`
       )) return false;
@@ -854,7 +1009,7 @@ export function createKnowledgeController({
     if (!pending?.verifiedData) return false;
     reportExportProgress({ stage: 'sync', processed: 0, total: 0 });
     try {
-      downloadJsonFile(pending.verifiedData, 'demi-knowledge.json');
+      await downloadJsonFileAsync(pending.verifiedData, 'demi-knowledge.json');
       await finalizeExportDownload(
         pending.verifiedData,
         'Đã xuất kho kiến thức Demi. Hãy kiểm tra nội dung trước khi cập nhật dự án.',
@@ -898,11 +1053,15 @@ export function createKnowledgeController({
 
       const { original, learned, added, duplicates, skipped, total } = report.stats;
       const deletedCount = report.resolutions.filter((item) => item.deleteOld).length;
-      const finalData = verifiedData || await createVerifiedKnowledgeExport(report.data, report.resolutions);
+      const finalData = verifiedData || await createVerifiedKnowledgeExport(
+        report.data,
+        report.resolutions,
+        buildExportVerificationOptions(knowledgeData, entries),
+      );
 
       if (setPendingExportConfirm) {
-        downloadJsonFile(finalData, 'demi-knowledge.json');
-      } else if (!confirmAndDownloadExport(
+        await downloadJsonFileAsync(finalData, 'demi-knowledge.json');
+      } else if (!await confirmAndDownloadExport(
         finalData,
         `Đã xử lý xung đột.\nBản ghi gốc: ${original} · Đã học: ${learned} · Mới: ${added} · Trùng: ${duplicates} · Bỏ qua: ${skipped} · Xóa cũ: ${deletedCount} · Tổng: ${total}\nTải demi-knowledge.json?`
       )) {

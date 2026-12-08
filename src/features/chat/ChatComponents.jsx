@@ -1,4 +1,4 @@
-import { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { DEFAULT_LLM_MODEL } from '../../engines/llm/modelCatalog.js';
 import { formatLocaleCount } from '../../utils/textNormalization.js';
 import {
@@ -7,19 +7,23 @@ import {
   BookOpen,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
   Code2,
   Copy,
   Cpu,
   Database,
   Download,
+  GraduationCap,
   HelpCircle,
   Lightbulb,
   Loader2,
   Menu,
-  MessageSquare,
   Moon,
   MoreHorizontal,
   PackageOpen,
+  Paperclip,
   Plus,
   Send,
   Sparkles,
@@ -31,38 +35,189 @@ import {
   X,
 } from 'lucide-react';
 
-function DemiBrandMark({ size = 32 }) {
-  const gradId = useId();
+const DemiBrandMark = memo(function DemiBrandMark({ size = 32, shape = 'square' }) {
+  const coreId = useId();
+  const depthId = useId();
+  const rimId = useId();
+  const crestId = useId();
+  const glowLeftId = useId();
+  const glowRightId = useId();
+  const badgeBgId = useId();
+  const badgeRimId = useId();
+  const isPlain = shape === 'plain';
+  const isCircle = shape === 'circle';
+
+  const starPath =
+    'M18.2 10.6 C19.1 7.8 20.9 7.8 21.8 10.6 C22.8 14.4 25.6 17.2 29.4 18.2 C32.2 19.1 32.2 20.9 29.4 21.8 C25.6 22.8 22.8 25.6 21.8 29.4 C20.9 32.2 19.1 32.2 18.2 29.4 C17.2 25.6 14.4 22.8 10.6 21.8 C7.8 20.9 7.8 19.1 10.6 18.2 C14.4 17.2 17.2 14.4 18.2 10.6 Z';
+
   return (
     <svg
       width={size}
       height={size}
-      viewBox="0 0 40 40"
+      viewBox={isPlain ? '6 6 28 28' : '0 0 40 40'}
       fill="none"
       aria-hidden="true"
-      className="shrink-0"
+      className={`demi-brand-mark shrink-0 ${isPlain ? '' : 'demi-brand-badge'}`}
     >
       <defs>
-        <linearGradient id={gradId} x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#93C5FD" />
-          <stop offset="50%" stopColor="#3B82F6" />
-          <stop offset="100%" stopColor="#0EA5E9" />
+        <linearGradient id={badgeBgId} x1="0" y1="6" x2="40" y2="34" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="var(--brand-bg-start)" />
+          <stop offset="55%" stopColor="var(--brand-bg-mid)" />
+          <stop offset="100%" stopColor="var(--brand-bg-end)" />
+        </linearGradient>
+        <linearGradient id={badgeRimId} x1="2" y1="2" x2="38" y2="38" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="var(--brand-rim-start)" stopOpacity="0.62" />
+          <stop offset="55%" stopColor="var(--brand-rim-mid)" stopOpacity="0.42" />
+          <stop offset="100%" stopColor="var(--brand-rim-end)" stopOpacity="0.54" />
+        </linearGradient>
+        <radialGradient id={glowLeftId} cx="38%" cy="54%" r="44%">
+          <stop offset="0%" stopColor="var(--brand-glow-left)" stopOpacity="0.42" />
+          <stop offset="55%" stopColor="#2563EB" stopOpacity="0.16" />
+          <stop offset="100%" stopColor="#1E3A8A" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={glowRightId} cx="65%" cy="54%" r="42%">
+          <stop offset="0%" stopColor="var(--brand-glow-right)" stopOpacity="0.44" />
+          <stop offset="55%" stopColor="#7C3AED" stopOpacity="0.18" />
+          <stop offset="100%" stopColor="#4C1D95" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id={coreId} x1="9" y1="11" x2="31" y2="23" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#38BDF8" />
+          <stop offset="35%" stopColor="#2563EB" />
+          <stop offset="70%" stopColor="#4F46E5" />
+          <stop offset="100%" stopColor="#9333EA" />
+        </linearGradient>
+        <radialGradient id={depthId} cx="50%" cy="50%" r="46%">
+          <stop offset="0%" stopColor="var(--brand-depth)" stopOpacity="0.52" />
+          <stop offset="68%" stopColor="#312E81" stopOpacity="0.16" />
+          <stop offset="100%" stopColor="#312E81" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id={rimId} x1="9" y1="11" x2="31" y2="23" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#67E8F9" />
+          <stop offset="30%" stopColor="#BAE6FD" />
+          <stop offset="60%" stopColor="#818CF8" />
+          <stop offset="86%" stopColor="#C084FC" />
+          <stop offset="100%" stopColor="#E879F9" />
+        </linearGradient>
+        <linearGradient id={crestId} x1="9" y1="11" x2="31" y2="23" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#E0F2FE" />
+          <stop offset="45%" stopColor="#C7D2FE" />
+          <stop offset="100%" stopColor="#F5D0FE" />
         </linearGradient>
       </defs>
-      <rect width="40" height="40" rx="12" fill={`url(#${gradId})`} fillOpacity="0.18" />
-      <rect x="0.75" y="0.75" width="38.5" height="38.5" rx="11.25" stroke={`url(#${gradId})`} strokeOpacity="0.6" strokeWidth="1.5" />
-      <path
-        d="M20 8.5L29.5 14V26L20 31.5L10.5 26V14L20 8.5Z"
-        stroke={`url(#${gradId})`}
-        strokeWidth="2.2"
-        strokeLinejoin="round"
-      />
-      <circle cx="20" cy="20" r="4.2" fill={`url(#${gradId})`} />
+      {!isPlain && isCircle && (
+        <>
+          <circle cx="20" cy="20" r="19" fill={`url(#${badgeBgId})`} />
+          <circle cx="20" cy="20" r="19" fill={`url(#${glowLeftId})`} />
+          <circle cx="20" cy="20" r="19" fill={`url(#${glowRightId})`} />
+          <circle
+            cx="20"
+            cy="20"
+            r="19"
+            stroke={`url(#${badgeRimId})`}
+            strokeWidth="1.2"
+          />
+        </>
+      )}
+      {!isPlain && !isCircle && (
+        <>
+          <rect x="0.5" y="0.5" width="39" height="39" rx="11.5" fill={`url(#${badgeBgId})`} />
+          <rect x="0.5" y="0.5" width="39" height="39" rx="11.5" fill={`url(#${glowLeftId})`} />
+          <rect x="0.5" y="0.5" width="39" height="39" rx="11.5" fill={`url(#${glowRightId})`} />
+          <rect
+            x="0.75"
+            y="0.75"
+            width="38.5"
+            height="38.5"
+            rx="11.25"
+            stroke={`url(#${badgeRimId})`}
+            strokeWidth="1.2"
+          />
+        </>
+      )}
+      <g className="demi-brand-star">
+        <path
+          d={starPath}
+          stroke={`url(#${rimId})`}
+          strokeOpacity="0.34"
+          strokeWidth="3.6"
+          strokeLinejoin="round"
+        />
+        <path d={starPath} fill={`url(#${coreId})`} />
+        <path d={starPath} fill={`url(#${depthId})`} />
+        <path
+          d={starPath}
+          stroke={`url(#${rimId})`}
+          strokeOpacity="0.92"
+          strokeWidth="2.1"
+          strokeLinejoin="round"
+        />
+        <path
+          d={starPath}
+          stroke={`url(#${crestId})`}
+          strokeOpacity="0.78"
+          strokeWidth="0.75"
+          strokeLinejoin="round"
+        />
+      </g>
     </svg>
   );
-}
+});
 
-function DemiOrbHero() {
+const AuroraWavesBackdrop = memo(function AuroraWavesBackdrop() {
+  const waveAId = useId();
+  const waveBId = useId();
+  const waveCId = useId();
+
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 1200 800"
+      preserveAspectRatio="none"
+      className="demi-aurora-waves pointer-events-none absolute inset-0 z-0 h-full w-full select-none"
+    >
+      <defs>
+        <linearGradient id={waveAId} x1="0%" y1="100%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="var(--aurora-a-mid)" stopOpacity="0" />
+          <stop offset="42%" stopColor="var(--aurora-a-mid)" stopOpacity="0.28" />
+          <stop offset="76%" stopColor="var(--aurora-a-end)" stopOpacity="0.32" />
+          <stop offset="100%" stopColor="var(--aurora-b-end)" stopOpacity="0.10" />
+        </linearGradient>
+        <linearGradient id={waveBId} x1="10%" y1="90%" x2="95%" y2="10%">
+          <stop offset="0%" stopColor="var(--aurora-a-mid)" stopOpacity="0" />
+          <stop offset="48%" stopColor="var(--aurora-b-mid)" stopOpacity="0.24" />
+          <stop offset="100%" stopColor="var(--aurora-b-end)" stopOpacity="0.22" />
+        </linearGradient>
+        <linearGradient id={waveCId} x1="0%" y1="80%" x2="100%" y2="20%">
+          <stop offset="0%" stopColor="var(--aurora-a-mid)" stopOpacity="0.08" />
+          <stop offset="55%" stopColor="var(--aurora-line)" stopOpacity="0.24" />
+          <stop offset="100%" stopColor="var(--aurora-b-end)" stopOpacity="0.14" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M-40 620 C 260 520, 520 340, 860 120 C 1010 25, 1130 -10, 1260 -30 L 1260 840 L -40 840 Z"
+        fill={`url(#${waveAId})`}
+      />
+      <path
+        d="M120 820 C 390 610, 660 440, 1020 330 C 1110 302, 1190 292, 1260 288 L 1260 840 Z"
+        fill={`url(#${waveBId})`}
+      />
+      <path
+        d="M-60 440 C 240 270, 540 160, 920 110 C 1070 90, 1180 60, 1260 20"
+        stroke={`url(#${waveCId})`}
+        strokeWidth="2.2"
+        fill="none"
+      />
+      <path
+        d="M180 820 C 460 590, 740 430, 1240 320"
+        stroke={`url(#${waveCId})`}
+        strokeWidth="1.8"
+        fill="none"
+      />
+    </svg>
+  );
+});
+
+const DemiOrbHero = memo(function DemiOrbHero() {
   const coreId = useId();
   const swirlId = useId();
   const accentId = useId();
@@ -72,47 +227,52 @@ function DemiOrbHero() {
       <div className="demi-orb-ring flex h-18 w-18 items-center justify-center rounded-full">
         <svg width="72" height="72" viewBox="0 0 72 72" fill="none">
           <defs>
-            <radialGradient id={coreId} cx="34%" cy="26%" r="72%">
-              <stop offset="0%" stopColor="#E0F2FE" />
-              <stop offset="24%" stopColor="#60A5FA" />
-              <stop offset="60%" stopColor="#1D4ED8" />
-              <stop offset="100%" stopColor="#07122B" />
+            <radialGradient id={coreId} cx="32%" cy="24%" r="74%">
+              <stop offset="0%" stopColor="#F0F9FF" />
+              <stop offset="22%" stopColor="#7DD3FC" />
+              <stop offset="56%" stopColor="#3B82F6" />
+              <stop offset="84%" stopColor="#4338CA" />
+              <stop offset="100%" stopColor="#1E103C" />
             </radialGradient>
             <linearGradient id={swirlId} x1="12" y1="60" x2="60" y2="12" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.88" />
-              <stop offset="50%" stopColor="#93C5FD" stopOpacity="0.92" />
-              <stop offset="100%" stopColor="#2563EB" stopOpacity="0.45" />
+              <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.95" />
+              <stop offset="50%" stopColor="#A5B4FC" stopOpacity="0.95" />
+              <stop offset="100%" stopColor="#8B5CF6" stopOpacity="0.55" />
             </linearGradient>
             <linearGradient id={accentId} x1="16" y1="14" x2="56" y2="58" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#BAE6FD" stopOpacity="0.85" />
-              <stop offset="100%" stopColor="#0284C7" stopOpacity="0.15" />
+              <stop offset="0%" stopColor="#E0F2FE" stopOpacity="0.92" />
+              <stop offset="100%" stopColor="#7C3AED" stopOpacity="0.25" />
             </linearGradient>
             <radialGradient id={rimId} cx="50%" cy="50%" r="50%">
-              <stop offset="72%" stopColor="#60A5FA" stopOpacity="0" />
-              <stop offset="100%" stopColor="#BAE6FD" stopOpacity="0.55" />
+              <stop offset="68%" stopColor="#60A5FA" stopOpacity="0" />
+              <stop offset="100%" stopColor="#DDD6FE" stopOpacity="0.72" />
             </radialGradient>
           </defs>
           <circle cx="36" cy="36" r="35" fill={`url(#${coreId})`} />
-          <ellipse
-            cx="36"
-            cy="36"
-            rx="27"
-            ry="12"
-            transform="rotate(-24 36 36)"
-            stroke={`url(#${swirlId})`}
-            strokeWidth="2.4"
-            strokeOpacity="0.82"
-          />
-          <ellipse
-            cx="36"
-            cy="37"
-            rx="22"
-            ry="9.5"
-            transform="rotate(28 36 37)"
-            stroke={`url(#${accentId})`}
-            strokeWidth="1.6"
-            strokeOpacity="0.65"
-          />
+          <g className="demi-orb-orbit-a">
+            <ellipse
+              cx="36"
+              cy="36"
+              rx="27"
+              ry="12"
+              transform="rotate(-24 36 36)"
+              stroke={`url(#${swirlId})`}
+              strokeWidth="2.4"
+              strokeOpacity="0.88"
+            />
+          </g>
+          <g className="demi-orb-orbit-b">
+            <ellipse
+              cx="36"
+              cy="37"
+              rx="22"
+              ry="9.5"
+              transform="rotate(28 36 37)"
+              stroke={`url(#${accentId})`}
+              strokeWidth="1.7"
+              strokeOpacity="0.74"
+            />
+          </g>
           <circle cx="36" cy="36" r="34.5" fill={`url(#${rimId})`} />
           <ellipse
             cx="27"
@@ -121,13 +281,13 @@ function DemiOrbHero() {
             ry="5.5"
             transform="rotate(-20 27 22)"
             fill="#FFFFFF"
-            fillOpacity="0.28"
+            fillOpacity="0.34"
           />
         </svg>
       </div>
     </div>
   );
-}
+});
 
 function StarterIcon({ id }) {
   if (id === 'sug-programming') return <Code2 className="h-4 w-4 text-[var(--accent-light)]" aria-hidden="true" />;
@@ -152,10 +312,10 @@ function llmStatusSummary(llmStatus) {
 }
 
 const COMPOSER_CHIP_CLASS =
-  'inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--border)] bg-[var(--surface-raised)]/45 px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-45';
+  'demi-composer-chip inline-flex h-8.5 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-xs font-medium transition-[transform,opacity,border-color,background-color] duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-45';
 
 const MENU_ITEM_CLASS =
-  'flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-45';
+  'flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-[var(--text-secondary)] transition-[transform,opacity] duration-150 hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-45';
 
 function formatSourceOriginLabel(source) {
   switch (source) {
@@ -173,7 +333,7 @@ function formatSourceOriginLabel(source) {
   }
 }
 
-export function ChatInput({
+export const ChatInput = memo(function ChatInput({
   onSendMessage,
   onStopGenerating,
   isStreaming,
@@ -209,27 +369,32 @@ export function ChatInput({
     }
   }, []);
 
-  const applyComposerValue = (nextValue) => {
+  const applyComposerValue = useCallback((nextValue) => {
     setInputState({ draft, value: nextValue });
     onDraftChange?.(nextValue);
-  };
+  }, [draft, onDraftChange]);
 
-  const handleSubmit = (event) => {
+  const handleSubmit = useCallback((event) => {
     event.preventDefault();
     if (!canSubmit) return;
     onSendMessage(trimmedInput);
     setHistoryCursor(-1);
     savedDraftRef.current = '';
     applyComposerValue('');
-  };
+  }, [canSubmit, onSendMessage, trimmedInput, applyComposerValue]);
 
-  const handlePrefillLearn = () => {
+  const handlePrefillLearn = useCallback(() => {
     setHistoryCursor(-1);
     applyComposerValue('/learn ');
     inputRef.current?.focus();
-  };
+  }, [applyComposerValue]);
 
-  const handleInputKeyDown = (event) => {
+  const handleInputChange = useCallback((event) => {
+    setHistoryCursor(-1);
+    applyComposerValue(event.target.value);
+  }, [applyComposerValue]);
+
+  const handleInputKeyDown = useCallback((event) => {
     if (event.key === 'ArrowUp' && promptHistory.length > 0) {
       if (historyCursor === -1 && inputValue.trim().length > 0) return;
       event.preventDefault();
@@ -267,35 +432,35 @@ export function ChatInput({
         applyComposerValue(savedDraftRef.current);
       }
     }
-  };
+  }, [historyCursor, inputValue, promptHistory, applyComposerValue]);
 
   return (
-    <div className="shrink-0 px-3 pt-2 pb-[max(0.85rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-5">
+    <div className="relative z-10 shrink-0 px-3 pt-2 pb-[max(0.85rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-5">
       <form
         onSubmit={handleSubmit}
-        className="demi-composer mx-auto flex max-w-3xl flex-col gap-3 rounded-[22px] border p-3.5 transition-all duration-150 focus-within:border-[var(--accent-border)] focus-within:ring-2 focus-within:ring-[var(--accent)]/20 sm:p-4"
+        className="demi-composer mx-auto flex max-w-3xl flex-col gap-3 rounded-[22px] border p-3.5 transition-[transform,opacity] duration-150 focus-within:border-[var(--accent-border)] focus-within:ring-2 focus-within:ring-[var(--accent)]/20 sm:px-4.5 sm:py-3.5"
       >
         <label htmlFor="chat-message-input" className="sr-only">
           Nhập câu hỏi cho trợ lý AI Demi
         </label>
-        <input
-          ref={inputRef}
-          id="chat-message-input"
-          name="chatMessage"
-          type="text"
-          value={inputValue}
-          onChange={(event) => {
-            setHistoryCursor(-1);
-            applyComposerValue(event.target.value);
-          }}
-          onKeyDown={handleInputKeyDown}
-          placeholder="Đặt câu hỏi, nhập /learn để dạy kiến thức, /help xem lệnh (↑ gọi lại câu trước)..."
-          autoComplete="off"
-          className="h-10 w-full min-w-0 bg-transparent px-1 text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none sm:text-sm"
-        />
+        <div className="flex items-center gap-2.5 px-1">
+          <Paperclip className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+          <input
+            ref={inputRef}
+            id="chat-message-input"
+            name="chatMessage"
+            type="text"
+            value={inputValue}
+            onChange={handleInputChange}
+            onKeyDown={handleInputKeyDown}
+            placeholder="Nhập câu hỏi của bạn..."
+            autoComplete="off"
+            className="h-10 w-full min-w-0 bg-transparent text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none sm:text-sm"
+          />
+        </div>
 
         <div className="flex items-end justify-between gap-2 pt-0.5 sm:items-center">
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             {onImportKnowledge && (
               <button
                 type="button"
@@ -337,7 +502,7 @@ export function ChatInput({
               onClick={onStopGenerating}
               aria-label="Dừng phản hồi"
               title="Dừng phản hồi (Esc)"
-              className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--danger-border)] bg-[var(--danger-soft)] px-3.5 text-xs font-semibold text-[var(--danger)] transition-colors duration-150 hover:bg-[var(--danger)] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--danger)]"
+              className="inline-flex h-9.5 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--danger-border)] bg-[var(--danger-soft)] px-4 text-xs font-semibold text-[var(--danger)] transition-colors duration-150 hover:bg-[var(--danger)] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--danger)]"
             >
               <Square className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
               <span>Dừng</span>
@@ -347,19 +512,19 @@ export function ChatInput({
               type="submit"
               disabled={!canSubmit}
               aria-label="Gửi tin nhắn"
-              className="demi-send-button inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-semibold transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] sm:w-auto sm:gap-1.5 sm:px-4"
+              className="demi-send-button inline-flex h-9.5 w-9.5 shrink-0 items-center justify-center rounded-full text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] sm:w-auto sm:gap-2 sm:px-5"
             >
-              <span className="hidden sm:inline">Gửi</span>
               <Send className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Gửi</span>
             </button>
           )}
         </div>
       </form>
     </div>
   );
-}
+});
 
-export function ChatSidebar({
+export const ChatSidebar = memo(function ChatSidebar({
   onSelectQuestion,
   suggestedQuestions,
   onNewChat,
@@ -371,19 +536,25 @@ export function ChatSidebar({
   disabled,
   mobileOpen,
   onCloseMobile,
+  desktopCollapsed = false,
+  onToggleDesktopCollapse,
+  activeQuestion = '',
 }) {
-  const handlePickQuestion = (question) => {
+  const handlePickQuestion = useCallback((question) => {
     onCloseMobile();
     onSelectQuestion(question);
-  };
-  const handleReset = () => {
+  }, [onCloseMobile, onSelectQuestion]);
+  const handleReset = useCallback(() => {
     onCloseMobile();
     onNewChat();
-  };
-  const handleOpenManager = () => {
+  }, [onCloseMobile, onNewChat]);
+  const handleOpenManager = useCallback(() => {
     onCloseMobile();
     onOpenLearningManager?.();
-  };
+  }, [onCloseMobile, onOpenLearningManager]);
+  const handlePickHelp = useCallback(() => {
+    handlePickQuestion('/help');
+  }, [handlePickQuestion]);
   const mobileDialogRef = useRef(null);
 
   useEffect(() => {
@@ -426,19 +597,30 @@ export function ChatSidebar({
 
   const sidebarContent = (
     <div className="demi-sidebar-content flex h-full flex-col">
-      <div className="px-4 pt-4 pb-3">
+      <div className="px-4 pt-4.5 pb-3">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <DemiBrandMark size={34} />
+          <div className="flex min-w-0 items-center gap-3">
+            <DemiBrandMark size={42} shape="square" />
             <div className="min-w-0">
-              <div className="font-display truncate text-sm font-bold tracking-tight text-[var(--text-primary)]">
+              <div className="font-display truncate text-[15px] font-bold tracking-tight text-[var(--text-primary)]">
                 Demi AI
               </div>
               <div className="truncate text-[11px] text-[var(--text-muted)]">
-                Trợ lý tri thức cục bộ
+                Trợ lý AI thông minh của bạn
               </div>
             </div>
           </div>
+          {onToggleDesktopCollapse && (
+            <button
+              type="button"
+              onClick={onToggleDesktopCollapse}
+              aria-label="Thu gọn thanh bên"
+              title="Thu gọn thanh bên"
+              className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-panel)]/70 text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-border)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] lg:inline-flex"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </button>
+          )}
           <button
             type="button"
             onClick={onCloseMobile}
@@ -452,7 +634,7 @@ export function ChatSidebar({
         <button
           type="button"
           onClick={handleReset}
-          className="demi-new-chat-btn mt-4 flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3.5 text-sm font-semibold text-white transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+          className="demi-new-chat-btn mt-4.5 flex h-10.5 w-full items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
         >
           <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>Cuộc trò chuyện mới</span>
@@ -460,27 +642,58 @@ export function ChatSidebar({
       </div>
 
       <div className="chat-scroll flex-1 overflow-y-auto px-3 py-2">
-        <div className="flex items-center gap-2 px-2.5 py-1.5 text-xs font-medium text-[var(--text-muted)]">
-          <MessageSquare className="h-3.5 w-3.5 text-[var(--accent-light)]" aria-hidden="true" />
-          <span>Chủ đề gợi ý</span>
-        </div>
-        <div className="mt-1 space-y-1">
-          {suggestedQuestions.map((item) => (
+        <div className="flex items-center justify-between gap-2 px-2 py-1.5">
+          <span className="inline-flex items-center gap-2 text-xs font-medium text-[var(--text-secondary)]">
+            <Clock className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+            <span>Chủ đề gợi ý</span>
+          </span>
+          {onOpenLearningManager && (
             <button
-              key={item.id}
               type="button"
-              disabled={disabled}
-              onClick={() => handlePickQuestion(item.question)}
-              className="group flex w-full flex-col rounded-xl border border-transparent px-3 py-2 text-left transition-colors hover:border-[var(--border)] hover:bg-[var(--surface-hover)]/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
+              onClick={handleOpenManager}
+              className="inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-[11px] font-medium text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
             >
-              <span className="truncate text-[13px] font-medium text-[var(--text-secondary)] transition-colors group-hover:text-[var(--text-primary)]">
-                {item.question}
-              </span>
-              <span className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-                {item.topic}
-              </span>
+              <span>Xem tất cả</span>
+              <ArrowRight className="h-3 w-3" aria-hidden="true" />
             </button>
-          ))}
+          )}
+        </div>
+        <div className="mt-1.5 space-y-1">
+          {suggestedQuestions.map((item) => {
+            const isActive = Boolean(activeQuestion && item.question === activeQuestion);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                disabled={disabled}
+                onClick={() => handlePickQuestion(item.question)}
+                className={`group flex w-full items-stretch gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50 ${
+                  isActive ? 'demi-topic-item-active' : 'demi-topic-item'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`my-0.5 w-[3px] shrink-0 rounded-full transition-colors ${
+                    isActive
+                      ? 'bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.65)]'
+                      : 'bg-indigo-400/45 group-hover:bg-sky-400'
+                  }`}
+                />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span
+                    className={`truncate text-[13px] font-medium transition-colors group-hover:text-[var(--text-primary)] ${
+                      isActive ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {item.question}
+                  </span>
+                  <span className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                    {item.topic}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -506,7 +719,7 @@ export function ChatSidebar({
           <button
             type="button"
             disabled={disabled}
-            onClick={() => handlePickQuestion('/help')}
+            onClick={handlePickHelp}
             className="flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <HelpCircle className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
@@ -514,7 +727,7 @@ export function ChatSidebar({
           </button>
         </div>
 
-        <div className="demi-sidebar-card mt-3 rounded-2xl border border-[var(--accent-border)] p-3.5">
+        <div className="demi-sidebar-card mt-3 rounded-2xl border p-3.5">
           <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
             <Database className="h-3.5 w-3.5 text-[var(--accent-alt)]" aria-hidden="true" />
             <span>Kho dữ liệu trên thiết bị</span>
@@ -527,7 +740,7 @@ export function ChatSidebar({
             <button
               type="button"
               onClick={handleOpenManager}
-              className="mt-3 flex h-8 w-full items-center justify-center rounded-lg bg-[var(--accent-soft)] text-xs font-semibold text-[var(--accent-light)] transition-colors hover:bg-[var(--accent-strong)] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+              className="demi-sidebar-card-btn mt-3 flex h-8.5 w-full items-center justify-center rounded-xl text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
             >
               Mở quản lý tri thức
             </button>
@@ -539,12 +752,14 @@ export function ChatSidebar({
 
   return (
     <>
-      <aside
-        aria-label="Thanh điều hướng trợ lý AI"
-        className="demi-sidebar hidden w-[272px] shrink-0 lg:block xl:w-[284px]"
-      >
-        {sidebarContent}
-      </aside>
+      {!desktopCollapsed && (
+        <aside
+          aria-label="Thanh điều hướng trợ lý AI"
+          className="demi-sidebar hidden w-[272px] shrink-0 lg:block xl:w-[284px]"
+        >
+          {sidebarContent}
+        </aside>
+      )}
       {mobileOpen && (
         <div
           className="fixed inset-0 z-50 flex lg:hidden"
@@ -569,7 +784,7 @@ export function ChatSidebar({
       )}
     </>
   );
-}
+});
 
 export const MessageBubble = memo(function MessageBubble({ message, onTeachQuestion }) {
   const isUser = message.sender === 'user';
@@ -606,19 +821,19 @@ export const MessageBubble = memo(function MessageBubble({ message, onTeachQuest
     <div
       data-sender={message.sender}
       data-streaming={message.isStreaming ? 'true' : 'false'}
-      className={`demi-message-in flex items-end gap-3 ${isUser ? 'justify-end' : 'justify-start'}`}
+      className={`demi-message-in flex items-start gap-3 ${isUser ? 'justify-end' : 'justify-start'}`}
     >
       {!isUser && (
-        <div className="shrink-0">
-          <DemiBrandMark size={30} />
+        <div className="mt-0.5 shrink-0">
+          <DemiBrandMark size={36} shape="circle" />
         </div>
       )}
       <div className={`flex min-w-0 max-w-[85%] flex-col sm:max-w-[78%] ${isUser ? 'items-end' : 'items-start'}`}>
         <div
-          className={`break-words rounded-2xl px-4 py-3 text-sm leading-[1.65] whitespace-pre-line ${
+          className={`break-words text-sm leading-[1.65] whitespace-pre-line ${
             isUser
-              ? 'demi-message-user rounded-br-sm text-white'
-              : 'demi-message-assistant rounded-bl-sm border text-[var(--text-primary)]'
+              ? 'demi-message-user rounded-[24px] rounded-br-[6px] px-5 py-3'
+              : 'demi-message-assistant rounded-[20px] rounded-tl-[6px] border px-5 py-3.5 text-[var(--text-primary)]'
           }`}
         >
           {!isUser && message.isStreaming && !message.text ? (
@@ -639,7 +854,7 @@ export const MessageBubble = memo(function MessageBubble({ message, onTeachQuest
               <button
                 type="button"
                 onClick={() => onTeachQuestion?.(message.unknownQuestion)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--warning-border)] bg-[var(--warning-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--warning)] transition-colors hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--warning-border)] bg-[var(--warning-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--warning)] transition-[transform,opacity] duration-150 hover:opacity-90 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
               >
                 Dạy bot câu này
               </button>
@@ -652,14 +867,17 @@ export const MessageBubble = memo(function MessageBubble({ message, onTeachQuest
             />
           )}
         </div>
-        <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 px-1">
-          <span className="font-mono-num text-[11px] text-[var(--text-muted)]">
-            {isUser ? 'Bạn' : 'Demi AI'}
-            {sourceBadgeText ? ` · ${sourceBadgeText}` : ''}
-            {hasTokenSpeed ? ` · ${message.tokensPerSec.toFixed(1)} tok/s` : ''}
-            {!isUser && message.stopped ? ' · Đã dừng' : ''}
-            {' · '}
-            {message.time}
+        <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 px-1">
+          <span className="font-mono-num inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+            {!isUser && <DemiBrandMark size={15} shape="plain" />}
+            <span>
+              {isUser ? 'Bạn' : 'Demi AI'}
+              {sourceBadgeText ? ` · ${sourceBadgeText}` : ''}
+              {hasTokenSpeed ? ` · ${message.tokensPerSec.toFixed(1)} tok/s` : ''}
+              {!isUser && message.stopped ? ' · Đã dừng' : ''}
+              {' · '}
+              {message.time}
+            </span>
           </span>
           {!isUser && !message.isStreaming && citations.length > 0 && (
             <button
@@ -726,7 +944,7 @@ export const MessageBubble = memo(function MessageBubble({ message, onTeachQuest
       {isUser && (
         <div
           aria-hidden="true"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-panel)] text-[var(--text-secondary)]"
+          className="demi-user-avatar mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border"
         >
           <User className="h-4 w-4" />
         </div>
@@ -735,7 +953,7 @@ export const MessageBubble = memo(function MessageBubble({ message, onTeachQuest
   );
 });
 
-export default function ChatWindow({
+const ChatWindow = memo(function ChatWindow({
   messages,
   onTeachQuestion,
   inputDraft,
@@ -762,6 +980,8 @@ export default function ChatWindow({
   onToggleTheme,
   operationProgress = null,
   onCancelTransfer = null,
+  desktopSidebarCollapsed = false,
+  onExpandDesktopSidebar = null,
 }) {
   const scrollContainerRef = useRef(null);
   const actionsMenuRef = useRef(null);
@@ -774,19 +994,31 @@ export default function ChatWindow({
     () => messages.filter((item) => item.sender === 'user').map((item) => item.text),
     [messages],
   );
-  const starterCards = suggestedQuestions.slice(0, 3);
+  const starterCards = useMemo(
+    () => suggestedQuestions.slice(0, 3),
+    [suggestedQuestions],
+  );
   const hasHistory = messages.length > 0 || isTyping || isStreaming;
   const lastMessage = messages[messages.length - 1];
   const lastMessageId = lastMessage?.id;
   const lastMessageSender = lastMessage?.sender;
   const lastMessageTextLength = lastMessage?.text?.length ?? 0;
 
-  const handleMessagesScroll = () => {
+  const handleMessagesScroll = useCallback(() => {
     const container = scrollContainerRef.current;
     if (!container) return;
     const distanceFromBottom = container.scrollHeight - container.scrollTop - container.clientHeight;
     isNearBottomRef.current = distanceFromBottom <= 96;
-  };
+  }, []);
+
+  const handleToggleActionsMenu = useCallback(() => {
+    setActionsMenuOpen((open) => !open);
+  }, []);
+
+  const runMenuAction = useCallback((action) => {
+    setActionsMenuOpen(false);
+    action?.();
+  }, []);
 
   useEffect(() => () => {
     if (scrollRafRef.current !== null && typeof cancelAnimationFrame === 'function') {
@@ -860,18 +1092,32 @@ export default function ChatWindow({
   }, [actionsMenuOpen]);
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:p-3 lg:pl-0">
-      <main className="demi-main-frame flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden lg:rounded-[24px] lg:border lg:border-[var(--border-strong)]">
-        <header className="demi-topbar flex h-14 shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] px-3 sm:px-5">
+    <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${desktopSidebarCollapsed ? 'lg:p-3' : 'lg:p-3 lg:pl-0'}`}>
+      <main className="demi-main-frame relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden lg:rounded-[24px] lg:border">
+        <AuroraWavesBackdrop />
+
+        <header className="demi-topbar mx-3 mt-3 flex h-14 shrink-0 items-center justify-between gap-2 rounded-2xl border px-3.5 sm:mx-4 sm:mt-3.5 sm:px-4">
           <div className="flex min-w-0 items-center gap-2.5">
             <button
               type="button"
               onClick={onOpenMobileSidebar}
               aria-label="Mở danh sách chủ đề gợi ý"
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface-panel)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] lg:hidden"
+              className="demi-topbar-pill inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] lg:hidden"
             >
               <Menu className="h-4 w-4" />
             </button>
+
+            {desktopSidebarCollapsed && onExpandDesktopSidebar && (
+              <button
+                type="button"
+                onClick={onExpandDesktopSidebar}
+                aria-label="Mở rộng thanh bên"
+                title="Mở rộng thanh bên"
+                className="demi-topbar-pill hidden h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] lg:inline-flex"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            )}
 
             <h1 className="font-display truncate text-sm font-semibold tracking-tight text-[var(--text-primary)] sm:text-base">
               Trợ lý AI đa lĩnh vực - Demi
@@ -880,7 +1126,7 @@ export default function ChatWindow({
             <button
               type="button"
               onClick={onOpenLearningManager}
-              className="hidden h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--border-strong)] bg-[var(--surface-panel)]/85 px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-border)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] md:inline-flex"
+              className="demi-topbar-pill hidden h-8.5 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] md:inline-flex"
             >
               {llmStatus === 'loading' || llmStatus === 'generating' ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent-light)]" aria-hidden="true" />
@@ -894,12 +1140,12 @@ export default function ChatWindow({
             </button>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={onToggleTheme}
               aria-label={theme === 'dark' ? 'Chuyển sang chế độ sáng' : 'Chuyển sang chế độ tối'}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--border)] bg-[var(--surface-panel)]/85 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-border)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] sm:w-auto sm:px-3"
+              className="demi-topbar-pill inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] sm:w-auto sm:px-3.5"
             >
               {theme === 'dark' ? (
                 <Sun className="h-3.5 w-3.5 text-[var(--accent-alt)]" aria-hidden="true" />
@@ -914,13 +1160,10 @@ export default function ChatWindow({
               onClick={onOpenLearningManager}
               aria-label="Quản lý kiến thức đã học"
               title="Quản lý học tập (Ctrl/Cmd + K)"
-              className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--border)] bg-[var(--surface-panel)]/85 px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-border)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] sm:px-3"
+              className="demi-topbar-pill inline-flex h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] sm:px-3.5"
             >
-              <BookOpen className="h-3.5 w-3.5 text-[var(--accent-light)]" aria-hidden="true" />
+              <GraduationCap className="h-3.5 w-3.5 text-[var(--accent-light)]" aria-hidden="true" />
               <span className="hidden sm:inline">Học tập</span>
-              <kbd className="font-mono-num hidden rounded border border-[var(--border)] bg-[var(--surface-raised)] px-1 py-0.2 text-[10px] text-[var(--text-muted)] lg:inline">
-                ⌘K
-              </kbd>
               {reviewCount > 0 && (
                 <span className="font-mono-num text-[11px] font-semibold text-[var(--warning)]">
                   · {reviewCount}
@@ -931,21 +1174,16 @@ export default function ChatWindow({
             <div className="relative" ref={actionsMenuRef}>
               <button
                 type="button"
-                onClick={() => setActionsMenuOpen((open) => !open)}
+                onClick={handleToggleActionsMenu}
                 aria-label="Thao tác dữ liệu và hội thoại"
                 aria-expanded={actionsMenuOpen}
                 aria-haspopup="menu"
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-panel)]/85 text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-border)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                className="demi-topbar-pill inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
               >
                 <MoreHorizontal className="h-4 w-4" />
               </button>
 
-              {actionsMenuOpen && (() => {
-                const runMenuAction = (action) => {
-                  setActionsMenuOpen(false);
-                  action?.();
-                };
-                return (
+              {actionsMenuOpen && (
                 <div
                   role="menu"
                   aria-label="Tùy chọn dữ liệu và hội thoại"
@@ -995,8 +1233,7 @@ export default function ChatWindow({
                     <span>Xóa hội thoại</span>
                   </button>
                 </div>
-                );
-              })()}
+              )}
             </div>
           </div>
         </header>
@@ -1004,7 +1241,7 @@ export default function ChatWindow({
         {dataLoadError && (
           <div
             role="alert"
-            className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--warning-border)] bg-[var(--warning-soft)] px-4 py-2 text-xs text-[var(--warning)] sm:px-6"
+            className="relative z-10 mx-3 mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--warning-border)] bg-[var(--warning-soft)] px-4 py-2 text-xs text-[var(--warning)] sm:mx-4"
           >
             <p>
               Không khởi tạo được dữ liệu cục bộ ({dataLoadError}). Đang dùng kho kiến thức
@@ -1023,7 +1260,7 @@ export default function ChatWindow({
         {isDataLoading && (
           <p
             role="status"
-            className="border-b border-[var(--border)] bg-[var(--surface-panel)] px-4 py-2 text-xs text-[var(--text-secondary)] sm:px-6"
+            className="relative z-10 mx-3 mt-2 rounded-xl border border-[var(--border)] bg-[var(--surface-panel)]/90 px-4 py-2 text-xs text-[var(--text-secondary)] sm:mx-4"
           >
             {dataLoadingStatus || 'Đang khởi tạo kho kiến thức cục bộ...'}
           </p>
@@ -1033,7 +1270,7 @@ export default function ChatWindow({
           <div
             role="status"
             aria-live="polite"
-            className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--accent-border)] bg-[var(--accent-soft)] px-4 py-2 text-xs text-[var(--text-primary)] sm:px-6"
+            className="relative z-10 mx-3 mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-4 py-2 text-xs text-[var(--text-primary)] sm:mx-4"
           >
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
               <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent-light)]" aria-hidden="true" />
@@ -1060,7 +1297,7 @@ export default function ChatWindow({
           ref={scrollContainerRef}
           onScroll={handleMessagesScroll}
           data-testid="chat-messages-area"
-          className="chat-scroll min-h-0 flex-1 overflow-y-auto px-3 py-5 sm:px-6 sm:py-8"
+          className="chat-scroll relative z-10 min-h-0 flex-1 overflow-y-auto px-3 py-5 sm:px-6 sm:py-8"
         >
           {messages.length === 0 ? (
             <div className="demi-welcome-stage mx-auto flex min-h-full flex-col items-center justify-center text-center">
@@ -1092,7 +1329,7 @@ export default function ChatWindow({
                         <span>{item.topic}</span>
                       </span>
                       <ArrowRight
-                        className="h-3.5 w-3.5 shrink-0 text-[var(--accent-light)] opacity-0 transition-all duration-150 group-hover:translate-x-0.5 group-hover:opacity-100"
+                        className="h-3.5 w-3.5 shrink-0 text-[var(--accent-light)] opacity-0 transition-[transform,opacity] duration-150 group-hover:translate-x-0.5 group-hover:opacity-100"
                         aria-hidden="true"
                       />
                     </div>
@@ -1114,10 +1351,12 @@ export default function ChatWindow({
                   role="status"
                   aria-live="polite"
                   data-testid="typing-indicator"
-                  className="flex items-end gap-3"
+                  className="flex items-start gap-3"
                 >
-                  <DemiBrandMark size={30} />
-                  <div className="demi-message-assistant flex items-center gap-2.5 rounded-2xl rounded-bl-sm border px-4 py-2.5 text-xs font-medium text-[var(--text-secondary)]">
+                  <div className="mt-0.5 shrink-0">
+                    <DemiBrandMark size={36} shape="circle" />
+                  </div>
+                  <div className="demi-message-assistant flex items-center gap-2.5 rounded-[20px] rounded-tl-[6px] border px-5 py-3 text-xs font-medium text-[var(--text-secondary)]">
                     <span className="flex items-center gap-1" aria-hidden="true">
                       <span className="typing-dot h-1.5 w-1.5 rounded-full bg-[var(--accent-light)]" />
                       <span className="typing-dot h-1.5 w-1.5 rounded-full bg-[var(--accent-light)]" />
@@ -1147,4 +1386,6 @@ export default function ChatWindow({
       </main>
     </div>
   );
-}
+});
+
+export default ChatWindow;

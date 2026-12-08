@@ -16,6 +16,10 @@ import {
   setKnowledgeMetadata,
 } from './knowledgeDatabase.js';
 import {
+  CUSTOM_LEGACY_MIGRATION_KEY,
+  LEARNED_LEGACY_MIGRATION_KEY,
+} from './legacyKnowledgeWriteBarrier.js';
+import {
   loadCustomKnowledge,
   loadLearnedKnowledge,
 } from '../../utils/chatStorage.js';
@@ -95,8 +99,6 @@ function getAllKnowledgeRecords(source, pageSize) {
   }));
 }
 
-const CUSTOM_MIGRATION_KEY = 'legacy-custom-migration-v1';
-const LEARNED_MIGRATION_KEY = 'legacy-learned-migration-v1';
 const CUSTOM_PAGE_SIZE = 200;
 const LEARNED_PAGE_SIZE = 200;
 const runCustomInitialization = createInitializationGate();
@@ -111,7 +113,7 @@ export function initializeCustomKnowledgeRepository({
 } = {}) {
   return runCustomInitialization(async () => {
     await migrateLegacyKnowledgeRecords({
-      migrationKey: CUSTOM_MIGRATION_KEY,
+      migrationKey: CUSTOM_LEGACY_MIGRATION_KEY,
       source: 'custom',
       loadEntries: () => legacyEntries
         ?? loadCustomKnowledge(undefined, baseSignature),
@@ -155,7 +157,7 @@ export async function replaceAllCustomKnowledge(entries) {
 export function initializeLearnedKnowledgeRepository({ legacyEntries } = {}) {
   return runLearnedInitialization(async () => {
     await migrateLegacyKnowledgeRecords({
-      migrationKey: LEARNED_MIGRATION_KEY,
+      migrationKey: LEARNED_LEGACY_MIGRATION_KEY,
       source: 'learned',
       loadEntries: () => legacyEntries ?? loadLearnedKnowledge(),
     });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   areQuestionsEquivalent,
   computeTextDiff,
@@ -72,6 +72,29 @@ const TABS = [
 ];
 
 const EMPTY_PAGE_RECORDS = [];
+const EMPTY_KEYWORDS = [];
+const SEARCH_DEBOUNCE_MS = 300;
+const GPU_TRANSITION_CLASS = 'transition-[transform,opacity] duration-150';
+const conflictDiffCache = new WeakMap();
+
+function getCachedConflictDiff(conflict) {
+  const existingAnswer = conflict?.existing?.answer || '';
+  const entryAnswer = conflict?.entry?.answer || '';
+  if (conflict && typeof conflict === 'object') {
+    const cached = conflictDiffCache.get(conflict);
+    if (
+      cached &&
+      cached.existingAnswer === existingAnswer &&
+      cached.entryAnswer === entryAnswer
+    ) {
+      return cached.diff;
+    }
+    const diff = computeTextDiff(existingAnswer, entryAnswer);
+    conflictDiffCache.set(conflict, { existingAnswer, entryAnswer, diff });
+    return diff;
+  }
+  return computeTextDiff(existingAnswer, entryAnswer);
+}
 
 const EXPORT_STAT_LABELS = [
   ['Gốc', 'original'],
@@ -131,7 +154,7 @@ function matchesSourceFilter(item, sourceFilter) {
   return item?.source === sourceFilter;
 }
 
-function DiffTextSegments({ segments, mode }) {
+const DiffTextSegments = memo(function DiffTextSegments({ segments, mode }) {
   let offset = 0;
   return segments.map((segment) => {
     const segKey = `${segment.type}-${offset}-${segment.text.length}`;
@@ -158,7 +181,7 @@ function DiffTextSegments({ segments, mode }) {
     }
     return <span key={segKey}>{segment.text}</span>;
   });
-}
+});
 
 function buildUnifiedDiffSegments(beforeText, afterText) {
   const { beforeSegments, afterSegments } = computeTextDiff(beforeText, afterText);
@@ -221,7 +244,7 @@ function historyActionLabel(action) {
   }
 }
 
-export default function LearningManager({
+const LearningManager = memo(function LearningManager({
   learned = [],
   unknown = [],
   history = [],
@@ -269,7 +292,8 @@ export default function LearningManager({
   onCancelPendingBackup = null,
 }) {
   const [tab, setTab] = useState('knowledge');
-  const [query, setQuery] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState('learned');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [editing, setEditing] = useState(null);
@@ -286,6 +310,8 @@ export default function LearningManager({
   });
   const [pageRevision, setPageRevision] = useState(0);
   const pageRequestRef = useRef(0);
+  const mountedRef = useRef(true);
+  const searchDebounceRef = useRef(null);
   const localSearchInputRef = useRef(null);
   const activeSearchInputRef = searchInputRef || localSearchInputRef;
   const legacyItemKeysRef = useRef(new WeakMap());
@@ -304,13 +330,46 @@ export default function LearningManager({
   const [versionErrors, setVersionErrors] = useState({});
   const PAGE_SIZE = 50;
 
-  const pageKey = `${query}::${sourceFilter}::${categoryFilter}`;
+  const clearSearchDebounce = useCallback(() => {
+    if (searchDebounceRef.current !== null) {
+      clearTimeout(searchDebounceRef.current);
+      searchDebounceRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      clearSearchDebounce();
+    };
+  }, [clearSearchDebounce]);
+
+  useEffect(() => {
+    clearSearchDebounce();
+    if (searchInput === debouncedQuery) return undefined;
+    const timer = setTimeout(() => {
+      searchDebounceRef.current = null;
+      if (mountedRef.current) {
+        setDebouncedQuery(searchInput);
+      }
+    }, SEARCH_DEBOUNCE_MS);
+    searchDebounceRef.current = timer;
+    return () => {
+      clearTimeout(timer);
+      if (searchDebounceRef.current === timer) {
+        searchDebounceRef.current = null;
+      }
+    };
+  }, [searchInput, debouncedQuery, clearSearchDebounce]);
+
+  const pageKey = `${debouncedQuery}::${sourceFilter}::${categoryFilter}`;
   const buildPageRequest = useCallback((afterId = null) => {
-    const params = { query, limit: PAGE_SIZE, afterId };
+    const params = { query: debouncedQuery, limit: PAGE_SIZE, afterId };
     if (sourceFilter !== 'learned') params.source = sourceFilter;
     if (categoryFilter !== 'all') params.categoryId = categoryFilter;
     return params;
-  }, [query, sourceFilter, categoryFilter]);
+  }, [debouncedQuery, sourceFilter, categoryFilter]);
 
   const pageStateMatchesQuery = pageState.key === pageKey;
   const pageRecords = pageStateMatchesQuery ? pageState.records : EMPTY_PAGE_RECORDS;
@@ -341,11 +400,12 @@ export default function LearningManager({
 
   useEffect(() => {
     if (!onLoadPage) return undefined;
+    let cancelled = false;
     const requestId = ++pageRequestRef.current;
 
     onLoadPage(buildPageRequest(null))
       .then((page) => {
-        if (pageRequestRef.current !== requestId) return;
+        if (cancelled || !mountedRef.current || pageRequestRef.current !== requestId) return;
         setPageState({
           key: pageKey,
           records: page.records || [],
@@ -356,7 +416,7 @@ export default function LearningManager({
         });
       })
       .catch((error) => {
-        if (pageRequestRef.current !== requestId) return;
+        if (cancelled || !mountedRef.current || pageRequestRef.current !== requestId) return;
         setPageState({
           key: pageKey,
           records: [],
@@ -367,10 +427,13 @@ export default function LearningManager({
         });
       });
 
-    return () => { pageRequestRef.current += 1; };
+    return () => {
+      cancelled = true;
+      pageRequestRef.current += 1;
+    };
   }, [pageKey, buildPageRequest, onLoadPage, pageRevision]);
 
-  const loadMore = async () => {
+  const loadMore = useCallback(async () => {
     if (!onLoadPage || !pageHasMore || pageLoading || !pageCursor) return;
     const requestId = pageRequestRef.current;
     setPageState((current) => current.key === pageKey
@@ -378,7 +441,7 @@ export default function LearningManager({
       : current);
     try {
       const page = await onLoadPage(buildPageRequest(pageCursor));
-      if (pageRequestRef.current !== requestId) return;
+      if (!mountedRef.current || pageRequestRef.current !== requestId) return;
       setPageState((current) => {
         if (current.key !== pageKey) return current;
         const knownIds = new Set(current.records.map((item) => item.id));
@@ -392,7 +455,7 @@ export default function LearningManager({
         };
       });
     } catch (error) {
-      if (pageRequestRef.current !== requestId) return;
+      if (!mountedRef.current || pageRequestRef.current !== requestId) return;
       setPageState((current) => current.key === pageKey
         ? {
           ...current,
@@ -401,12 +464,12 @@ export default function LearningManager({
         }
         : current);
     }
-  };
+  }, [onLoadPage, pageHasMore, pageLoading, pageCursor, pageKey, buildPageRequest]);
 
   const filtered = useMemo(() => {
     if (onLoadPage) return pageRecords;
 
-    const normalizedQuery = normalizeSearchText(query);
+    const normalizedQuery = normalizeSearchText(debouncedQuery);
     return learned.filter((item) => {
       if (!matchesSourceFilter(item, sourceFilter)) return false;
       if (categoryFilter !== 'all' && !matchesRecordCategory(item, categoryFilter)) return false;
@@ -418,7 +481,7 @@ export default function LearningManager({
       ].join(' ');
       return normalizeSearchText(searchableText).includes(normalizedQuery);
     });
-  }, [learned, query, sourceFilter, categoryFilter, onLoadPage, pageRecords]);
+  }, [learned, debouncedQuery, sourceFilter, categoryFilter, onLoadPage, pageRecords]);
 
   const availableCategories = useMemo(() => {
     const categories = new Set(BASE_CATEGORIES);
@@ -428,24 +491,67 @@ export default function LearningManager({
     return [...categories];
   }, [pageRecords, learned, categoryFilter]);
 
-  const hasActiveFilter = Boolean(query.trim()) || sourceFilter !== 'learned' || categoryFilter !== 'all';
+  const hasActiveFilter = Boolean(searchInput.trim() || debouncedQuery.trim()) ||
+    sourceFilter !== 'learned' ||
+    categoryFilter !== 'all';
 
   const previewKeywords = useMemo(
-    () => normalizeRecordKeywords([], { fallbackText: question }),
-    [question],
+    () => (editing ? normalizeRecordKeywords([], { fallbackText: question }) : EMPTY_KEYWORDS),
+    [editing, question],
   );
 
-  const startEdit = (item) => {
+  const handleSearchChange = useCallback((event) => {
+    const nextValue = event.target.value;
+    setSearchInput(nextValue);
+    if (nextValue === '') {
+      clearSearchDebounce();
+      setDebouncedQuery('');
+    }
+  }, [clearSearchDebounce]);
+
+  const handleSearchKeyDown = useCallback((event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      clearSearchDebounce();
+      setDebouncedQuery(searchInput);
+    }
+  }, [clearSearchDebounce, searchInput]);
+
+  const handleClearSearch = useCallback(() => {
+    clearSearchDebounce();
+    setSearchInput('');
+    setDebouncedQuery('');
+  }, [clearSearchDebounce]);
+
+  const handleResetFilters = useCallback(() => {
+    clearSearchDebounce();
+    setSearchInput('');
+    setDebouncedQuery('');
+    setSourceFilter('learned');
+    setCategoryFilter('all');
+  }, [clearSearchDebounce]);
+
+  const refreshActivePage = useCallback(() => {
+    if (onLoadPage && mountedRef.current) {
+      setPageRevision((revision) => revision + 1);
+    }
+  }, [onLoadPage]);
+
+  const startEdit = useCallback((item) => {
     setEditing(item.id);
     setQuestion(item.question);
     setAnswer(item.answer);
-  };
+  }, []);
 
-  const refreshActivePage = () => {
-    if (onLoadPage) setPageRevision((revision) => revision + 1);
-  };
+  const cancelEdit = useCallback(() => {
+    setEditing(null);
+  }, []);
 
-  const saveEdit = async () => {
+  const toggleEditPreview = useCallback(() => {
+    setShowEditPreview((prev) => !prev);
+  }, []);
+
+  const saveEdit = useCallback(async () => {
     if (!question.trim() || !answer.trim()) return;
 
     const saved = await onEdit(editing, {
@@ -453,32 +559,32 @@ export default function LearningManager({
       answer: answer.trim(),
     });
 
-    if (saved === false) return;
+    if (saved === false || !mountedRef.current) return;
     setEditing(null);
     refreshActivePage();
-  };
+  }, [question, answer, onEdit, editing, refreshActivePage]);
 
-  const deleteItem = async (id) => {
+  const deleteItem = useCallback(async (id) => {
     if (window.confirm('Xóa kiến thức này?')) {
       await onDelete(id);
       refreshActivePage();
     }
-  };
+  }, [onDelete, refreshActivePage]);
 
-  const clearAll = async () => {
+  const clearAll = useCallback(async () => {
     if (window.confirm('Xóa toàn bộ kiến thức đã học và câu hỏi chưa biết? Lịch sử học được giữ lại để có thể xem và khôi phục.')) {
       await onClearAll();
       refreshActivePage();
     }
-  };
+  }, [onClearAll, refreshActivePage]);
 
-  const removeEmbeddingModel = async () => {
+  const removeEmbeddingModel = useCallback(async () => {
     if (window.confirm('Gỡ mô hình embedding và chỉ mục vector pretrained? Kiến thức của bạn vẫn được giữ nguyên.')) {
       await onRemoveEmbeddingModel?.();
     }
-  };
+  }, [onRemoveEmbeddingModel]);
 
-  const toggleVersions = async (recordId) => {
+  const toggleVersions = useCallback(async (recordId) => {
     if (versionRecords[recordId]) {
       setVersionRecords((current) => ({ ...current, [recordId]: null }));
       return;
@@ -488,16 +594,56 @@ export default function LearningManager({
     setVersionErrors((current) => ({ ...current, [recordId]: '' }));
     try {
       const versions = await onLoadVersions(recordId);
+      if (!mountedRef.current) return;
       setVersionRecords((current) => ({ ...current, [recordId]: versions }));
     } catch (error) {
+      if (!mountedRef.current) return;
       setVersionErrors((current) => ({
         ...current,
         [recordId]: formatErrorMessage(error, 'Không tải được lịch sử phiên bản.'),
       }));
     } finally {
-      setVersionLoading((current) => ({ ...current, [recordId]: false }));
+      if (mountedRef.current) {
+        setVersionLoading((current) => ({ ...current, [recordId]: false }));
+      }
     }
-  };
+  }, [onLoadVersions, versionRecords]);
+
+  const handleRestoreVersionItem = useCallback(async (recordId, version) => {
+    if (!onRestoreVersion) return;
+    if (!window.confirm('Khôi phục nội dung này thành một phiên bản mới? Các phiên bản hiện có vẫn được giữ lại.')) {
+      return;
+    }
+    const restored = await onRestoreVersion(version);
+    if (!restored || !mountedRef.current) return;
+    if (onLoadVersions) {
+      const nextVersions = await onLoadVersions(recordId);
+      if (!mountedRef.current) return;
+      setVersionRecords((current) => ({ ...current, [recordId]: nextVersions }));
+    }
+    refreshActivePage();
+  }, [onRestoreVersion, onLoadVersions, refreshActivePage]);
+
+  const handleResolveReviewProposal = useCallback(async (proposalId, decision) => {
+    const resolved = await onResolveReview?.(proposalId, decision);
+    if (decision === 'accept' && resolved) {
+      refreshActivePage();
+    }
+    return resolved;
+  }, [onResolveReview, refreshActivePage]);
+
+  const handleRestoreHistorySnapshot = useCallback(async (beforeSnapshot) => {
+    if (window.confirm('Khôi phục trạng thái kiến thức trước thay đổi này?')) {
+      await onRestore(beforeSnapshot);
+      refreshActivePage();
+    }
+  }, [onRestore, refreshActivePage]);
+
+  const handleDeleteHistoryItem = useCallback((index) => {
+    if (window.confirm('Xóa mục lịch sử này? Dữ liệu kiến thức hiện tại không bị ảnh hưởng.')) {
+      onDeleteHistoryEntry?.(index);
+    }
+  }, [onDeleteHistoryEntry]);
 
   useEffect(() => {
     if (!onCancelExport) return undefined;
@@ -511,15 +657,44 @@ export default function LearningManager({
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [onCancelExport]);
 
+  const handleOverlayClick = useCallback((event) => {
+    if (event.target === event.currentTarget) onCancelExport?.();
+  }, [onCancelExport]);
+
+  const handleSelectTab = useCallback((nextTab) => {
+    setTab(nextTab);
+    setEditing(null);
+  }, []);
+
+  const handleSelectSourceFilter = useCallback((nextSource) => {
+    setSourceFilter(nextSource);
+    setEditing(null);
+  }, []);
+
+  const handleCategoryChange = useCallback((event) => {
+    setCategoryFilter(event.target.value);
+    setEditing(null);
+  }, []);
+
+  const handleRemoveLLMClick = useCallback(() => {
+    if (window.confirm('Xóa mô hình Qwen2.5-0.5B-Instruct khỏi trình duyệt? Mô hình tìm kiếm và kho kiến thức sẽ được giữ nguyên.')) {
+      onRemoveLLM?.();
+    }
+  }, [onRemoveLLM]);
+
+  const handleClearHistoryClick = useCallback(() => {
+    if (window.confirm('Xóa toàn bộ lịch sử học? Kiến thức đã học và câu hỏi chưa biết sẽ không bị ảnh hưởng.')) {
+      onClearHistory?.();
+    }
+  }, [onClearHistory]);
+
   return (
     <section
       className="demi-learning-overlay fixed inset-0 z-[60] flex items-stretch justify-end"
       role="dialog"
       aria-modal="true"
       aria-label="Quản lý kiến thức học được"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onCancelExport?.();
-      }}
+      onClick={handleOverlayClick}
     >
       <div className="demi-learning-panel flex h-full w-full max-w-2xl flex-col overflow-hidden shadow-2xl">
         <header className="flex shrink-0 items-center justify-between border-b border-[var(--border)] bg-[var(--surface-panel)] px-4 py-3 sm:px-6 sm:py-4">
@@ -550,10 +725,7 @@ export default function LearningManager({
               key={id}
               type="button"
               aria-current={tab === id ? 'page' : undefined}
-              onClick={() => {
-                setTab(id);
-                setEditing(null);
-              }}
+              onClick={() => handleSelectTab(id)}
               className={
                 'flex min-h-10 min-w-[4.5rem] shrink-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] sm:px-3 sm:text-sm ' +
                 (tab === id
@@ -596,7 +768,7 @@ export default function LearningManager({
                     ) : (
                       <button type="button" onClick={onLoadLLM} disabled={!onLoadLLM || ['loading', 'removing'].includes(llmState.status)} className="rounded-lg bg-[var(--accent-strong)] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50">{llmState.status === 'loading' ? 'Đang nạp…' : 'Nạp mô hình AI'}</button>
                     )}
-                    <button type="button" onClick={() => { if (window.confirm('Xóa mô hình Qwen2.5-0.5B-Instruct khỏi trình duyệt? Mô hình tìm kiếm và kho kiến thức sẽ được giữ nguyên.')) onRemoveLLM?.(); }} disabled={!onRemoveLLM || ['loading', 'generating', 'removing'].includes(llmState.status)} className="rounded-lg border border-[var(--danger-border)] bg-[var(--surface-panel)] px-3 py-2 text-xs font-semibold text-[var(--danger)] transition-colors hover:bg-[var(--danger-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--danger)] disabled:cursor-not-allowed disabled:opacity-50">Xóa mô hình Qwen2.5-0.5B-Instruct</button>
+                    <button type="button" onClick={handleRemoveLLMClick} disabled={!onRemoveLLM || ['loading', 'generating', 'removing'].includes(llmState.status)} className="rounded-lg border border-[var(--danger-border)] bg-[var(--surface-panel)] px-3 py-2 text-xs font-semibold text-[var(--danger)] transition-colors hover:bg-[var(--danger-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--danger)] disabled:cursor-not-allowed disabled:opacity-50">Xóa mô hình Qwen2.5-0.5B-Instruct</button>
                   </div>
                 </div>
                 <p className="mt-2.5 text-xs leading-relaxed text-[var(--text-muted)]">{LLM_MODEL_CATALOG[0].description} Model chỉ được nạp khi bạn yêu cầu. Xóa mô hình không xóa kho kiến thức hay mô hình tìm kiếm.</p>
@@ -613,7 +785,7 @@ export default function LearningManager({
                       <span className="font-mono-num">{Number.isFinite(llmState.progress.progress) ? Math.round(llmState.progress.progress) + '%' : '…'}</span>
                     </div>
                     {Number.isFinite(llmState.progress.progress) && (
-                      <ProgressBar value={llmState.progress.progress} fillClassName="bg-[var(--accent)] transition-all duration-200" />
+                      <ProgressBar value={llmState.progress.progress} fillClassName="bg-[var(--accent)] transition-transform duration-200" />
                     )}
                   </div>
                 )}
@@ -699,25 +871,26 @@ export default function LearningManager({
               </div>
 
               <div className="mb-3 space-y-2.5">
-                <label htmlFor="learning-knowledge-search" className="demi-learning-card flex items-center gap-2 rounded-xl border px-3 transition-colors focus-within:border-[var(--accent-border)] focus-within:ring-2 focus-within:ring-[var(--accent)]/20">
+                <label htmlFor="learning-knowledge-search" className="demi-learning-card flex items-center gap-2 rounded-xl border px-3 focus-within:border-[var(--accent-border)] focus-within:ring-2 focus-within:ring-[var(--accent)]/20">
                   <Search size={16} className="text-[var(--accent-light)]" />
                   <input
                     ref={activeSearchInputRef}
                     id="learning-knowledge-search"
                     name="learningKnowledgeSearch"
                     type="search"
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
+                    value={searchInput}
+                    onChange={handleSearchChange}
+                    onKeyDown={handleSearchKeyDown}
                     placeholder="Tìm câu hỏi, câu trả lời, từ khóa..."
                     aria-label="Tìm kiếm kiến thức"
                     className="h-10 min-w-0 flex-1 bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
                   />
-                  {query && (
+                  {searchInput && (
                     <button
                       type="button"
-                      onClick={() => setQuery('')}
+                      onClick={handleClearSearch}
                       aria-label="Xóa từ khóa tìm kiếm"
-                      className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+                      className={`rounded p-1 text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] ${GPU_TRANSITION_CLASS}`}
                     >
                       <X size={14} />
                     </button>
@@ -731,15 +904,12 @@ export default function LearningManager({
                         key={option.id}
                         type="button"
                         aria-pressed={sourceFilter === option.id}
-                        onClick={() => {
-                          setSourceFilter(option.id);
-                          setEditing(null);
-                        }}
+                        onClick={() => handleSelectSourceFilter(option.id)}
                         className={
-                          'rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ' +
+                          `rounded-lg border px-2.5 py-1 text-xs font-medium ${GPU_TRANSITION_CLASS} active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] ` +
                           (sourceFilter === option.id
                             ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
-                            : 'border-[var(--border)] bg-[var(--surface-raised)]/50 text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]')
+                            : 'border-[var(--border)] bg-[var(--surface-raised)]/50 text-[var(--text-secondary)] hover:opacity-90')
                         }
                       >
                         {option.label}
@@ -753,10 +923,7 @@ export default function LearningManager({
                       name="learningCategoryFilter"
                       aria-label="Lọc theo danh mục"
                       value={categoryFilter}
-                      onChange={(event) => {
-                        setCategoryFilter(event.target.value);
-                        setEditing(null);
-                      }}
+                      onChange={handleCategoryChange}
                       className="h-8 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-main)] px-2.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none"
                     >
                       <option value="all">Tất cả danh mục</option>
@@ -769,12 +936,8 @@ export default function LearningManager({
                     {hasActiveFilter && (
                       <button
                         type="button"
-                        onClick={() => {
-                          setQuery('');
-                          setSourceFilter('learned');
-                          setCategoryFilter('all');
-                        }}
-                        className="rounded-lg border border-[var(--border)] px-2 py-1 text-xs text-[var(--text-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]"
+                        onClick={handleResetFilters}
+                        className={`rounded-lg border border-[var(--border)] px-2 py-1 text-xs text-[var(--text-muted)] hover:opacity-90 active:scale-[0.98] ${GPU_TRANSITION_CLASS}`}
                       >
                         Đặt lại
                       </button>
@@ -791,224 +954,38 @@ export default function LearningManager({
               ) : (
                 <div className="space-y-3">
                   {filtered.map((item) => {
-                    const editable = isRecordEditable(item);
-                    const categoryLabel = formatCategoryLabel(getRecordCategory(item));
-                    const sourceLabel = formatSourceLabel(item.source);
-                    const versions = versionRecords[item.id];
-                    const activeVersionContent = versions?.find((v) => v.status === 'active')?.content || {
-                      question: item.question,
-                      answer: item.answer,
-                    };
-                    const editValidationError = editing === item.id
-                      ? (!question.trim() ? 'Câu hỏi không được để trống.' : !answer.trim() ? 'Câu trả lời không được để trống.' : '')
-                      : '';
-
+                    const isItemEditing = editing === item.id;
                     return (
-                    <article
-                      key={item.id}
-                      className="demi-learning-card rounded-xl border p-4"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <h3 className="font-semibold text-[var(--text-primary)]">
-                            {getRecordDisplayQuestion(item)}
-                          </h3>
-                          <p className="mt-2 whitespace-pre-wrap text-sm text-[var(--text-secondary)]">
-                            {item.answer}
-                          </p>
-                          <p className="mt-2 break-words text-[11px] text-[var(--text-muted)]">
-                            {sourceLabel} · {categoryLabel}
-                            {(item.keywords || []).length > 0 ? ` · ${(item.keywords || []).join(', ')}` : ''}
-                            {` · ${item.status || 'approved'}`}
-                            {item.source === 'user_learning' ? ' · Người dùng dạy' : ''}
-                          </p>
-                        </div>
-
-                        {editable && (
-                          <div className="flex shrink-0 gap-1">
-                            <button
-                              type="button"
-                              onClick={() => startEdit(item)}
-                              title="Sửa"
-                              aria-label={`Sửa: ${item.question}`}
-                              className="rounded-lg p-2 text-[var(--accent)] transition-colors hover:bg-[var(--accent-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
-                            >
-                              <Pencil size={16} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => deleteItem(item.id)}
-                              title="Xóa"
-                              aria-label={`Xóa: ${item.question}`}
-                              className="rounded-lg p-2 text-[var(--danger)] transition-colors hover:bg-[var(--danger-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--danger)]"
-                            >
-                              <Trash2 size={16} />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-
-                      {editing === item.id && (
-                        <div className="mt-3 space-y-2.5 border-t border-[var(--border)] pt-3">
-                          <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
-                            <span className="font-semibold text-[var(--text-secondary)]">Chỉnh sửa kiến thức</span>
-                            <button
-                              type="button"
-                              onClick={() => setShowEditPreview((prev) => !prev)}
-                              aria-expanded={showEditPreview}
-                              className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium text-[var(--accent-light)] hover:bg-[var(--accent-soft)]"
-                            >
-                              <Eye size={13} />
-                              <span>{showEditPreview ? 'Ẩn xem trước' : 'Xem trước trực tiếp'}</span>
-                            </button>
-                          </div>
-                          <label htmlFor="learning-edit-question" className="block">
-                            <span className="sr-only">Câu hỏi</span>
-                            <input
-                              id="learning-edit-question"
-                              name="learningEditQuestion"
-                              type="text"
-                              value={question}
-                              onChange={(event) => setQuestion(event.target.value)}
-                              aria-label="Câu hỏi"
-                              maxLength={500}
-                              className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-main)] px-3 py-2 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/20"
-                            />
-                            <span className="font-mono-num mt-1 block text-right text-[11px] text-[var(--text-muted)]">
-                              {question.trim().length}/500 ký tự
-                            </span>
-                          </label>
-                          <label htmlFor="learning-edit-answer" className="block">
-                            <span className="sr-only">Câu trả lời</span>
-                            <textarea
-                              id="learning-edit-answer"
-                              name="learningEditAnswer"
-                              value={answer}
-                              onChange={(event) => setAnswer(event.target.value)}
-                              aria-label="Câu trả lời"
-                              maxLength={10000}
-                              rows={4}
-                              className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-main)] px-3 py-2 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/20"
-                            />
-                            <span className="font-mono-num mt-1 block text-right text-[11px] text-[var(--text-muted)]">
-                              {answer.trim().length}/10.000 ký tự
-                            </span>
-                          </label>
-                          {showEditPreview && (
-                            <div
-                              role="region"
-                              aria-label="Xem trước bản ghi đang sửa"
-                              className="rounded-lg border border-[var(--accent-border)] bg-[var(--surface-raised)] p-3 text-xs"
-                            >
-                              <p className="font-semibold text-[var(--accent-light)]">Xem trước hiển thị</p>
-                              <p className="mt-1.5 text-sm font-semibold text-[var(--text-primary)]">
-                                {question.trim() || '(Chưa có câu hỏi)'}
-                              </p>
-                              <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--text-secondary)]">
-                                {answer.trim() || '(Chưa có câu trả lời)'}
-                              </p>
-                              {previewKeywords.length > 0 && (
-                                <p className="mt-2 text-[11px] text-[var(--text-muted)]">
-                                  Từ khóa gợi ý: {previewKeywords.join(' · ')}
-                                </p>
-                              )}
-                            </div>
-                          )}
-                          {editValidationError && (
-                            <p className="text-xs text-[var(--warning)]">{editValidationError}</p>
-                          )}
-                          <div className="flex justify-end gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setEditing(null)}
-                              className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
-                            >
-                              Hủy
-                            </button>
-                            <button
-                              type="button"
-                              onClick={saveEdit}
-                              disabled={Boolean(editValidationError)}
-                              className="rounded-lg bg-[var(--accent-strong)] px-3 py-2 text-sm font-semibold text-white hover:bg-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                              Lưu thay đổi
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                      {editable && (
-                        <div className="mt-3 border-t border-[var(--border)] pt-3">
-                          <button
-                            type="button"
-                            onClick={() => toggleVersions(item.id)}
-                            disabled={!onLoadVersions || versionLoading[item.id]}
-                            className="rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:opacity-50"
-                          >
-                            {versionLoading[item.id]
-                              ? 'Đang tải phiên bản…'
-                              : versions
-                                ? 'Ẩn lịch sử phiên bản'
-                                : 'Lịch sử phiên bản'}
-                          </button>
-                          {versionErrors[item.id] && <p role="alert" className="mt-2 text-xs text-[var(--danger)]">{versionErrors[item.id]}</p>}
-                          {versions && (
-                            <ol className="mt-3 space-y-2">
-                              {versions.map((version) => {
-                                const isActive = version.status === 'active';
-                                const hasAnswerChange = !isActive &&
-                                  (version.content.answer || '') !== (activeVersionContent.answer || '');
-                                const unifiedAnswerDiff = hasAnswerChange
-                                  ? buildUnifiedDiffSegments(version.content.answer || '', activeVersionContent.answer || '')
-                                  : null;
-                                return (
-                                <li key={version.versionId} className="rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] p-3">
-                                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                                    <span className="font-semibold text-[var(--text-secondary)]">
-                                      {isActive ? 'Phiên bản hiện hành' : 'Phiên bản cũ'}
-                                    </span>
-                                    <time className="font-mono-num text-[var(--text-muted)]">{formatDate(version.createdAt)}</time>
-                                  </div>
-                                  <p className="mt-2 text-sm font-medium text-[var(--text-primary)]">{version.content.question}</p>
-                                  <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--text-secondary)]">{version.content.answer}</p>
-                                  {unifiedAnswerDiff && (
-                                    <div className="mt-2 rounded-md border border-[var(--border)] bg-[var(--surface-main)]/65 px-2.5 py-1.5 text-xs text-[var(--text-secondary)]">
-                                      <span className="font-semibold text-[var(--text-muted)]">Thay đổi so với hiện hành: </span>
-                                      <DiffTextSegments segments={unifiedAnswerDiff} mode="unified" />
-                                    </div>
-                                  )}
-                                  {!isActive && onRestoreVersion && (
-                                    <button
-                                      type="button"
-                                      onClick={async () => {
-                                        if (window.confirm('Khôi phục nội dung này thành một phiên bản mới? Các phiên bản hiện có vẫn được giữ lại.')) {
-                                          const restored = await onRestoreVersion(version);
-                                          if (restored) {
-                                            const nextVersions = await onLoadVersions(item.id);
-                                            setVersionRecords((current) => ({ ...current, [item.id]: nextVersions }));
-                                            refreshActivePage();
-                                          }
-                                        }
-                                      }}
-                                      className="mt-2 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
-                                    >
-                                      Khôi phục phiên bản này
-                                    </button>
-                                  )}
-                                </li>
-                                );
-                              })}
-                            </ol>
-                          )}
-                        </div>
-                      )}
-                    </article>
+                      <KnowledgeItem
+                        key={item.id}
+                        item={item}
+                        isEditing={isItemEditing}
+                        editQuestion={isItemEditing ? question : ''}
+                        editAnswer={isItemEditing ? answer : ''}
+                        showEditPreview={isItemEditing ? showEditPreview : false}
+                        previewKeywords={isItemEditing ? previewKeywords : EMPTY_KEYWORDS}
+                        versions={versionRecords[item.id] ?? null}
+                        isVersionLoading={Boolean(versionLoading[item.id])}
+                        versionError={versionErrors[item.id] || ''}
+                        canLoadVersions={Boolean(onLoadVersions)}
+                        canRestoreVersion={Boolean(onRestoreVersion)}
+                        onStartEdit={startEdit}
+                        onCancelEdit={cancelEdit}
+                        onEditQuestionChange={setQuestion}
+                        onEditAnswerChange={setAnswer}
+                        onToggleEditPreview={toggleEditPreview}
+                        onSaveEdit={saveEdit}
+                        onDelete={deleteItem}
+                        onToggleVersions={toggleVersions}
+                        onRestoreVersionItem={handleRestoreVersionItem}
+                      />
                     );
                   })}
                 </div>
               )}
               {onLoadPage && pageHasMore && (
                 <div className="mt-4 flex justify-center">
-                  <button type="button" onClick={loadMore} disabled={pageLoading} className="rounded-lg border border-[var(--border)] bg-[var(--surface-panel)] px-4 py-2 text-sm font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:opacity-50">
+                  <button type="button" onClick={loadMore} disabled={pageLoading} className={`rounded-lg border border-[var(--border)] bg-[var(--surface-panel)] px-4 py-2 text-sm font-semibold text-[var(--text-secondary)] hover:opacity-90 active:scale-[0.98] ${GPU_TRANSITION_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:opacity-50`}>
                     {pageLoading ? 'Đang tải...' : 'Tải thêm kiến thức'}
                   </button>
                 </div>
@@ -1019,19 +996,19 @@ export default function LearningManager({
                   type="button"
                   onClick={onExport}
                   disabled={Boolean(exportProgress?.active || backupProgress?.active)}
-                  className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent-strong)] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60"
+                  className={`inline-flex items-center gap-2 rounded-lg bg-[var(--accent-strong)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 active:scale-[0.98] ${GPU_TRANSITION_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60`}
                 >
                   <Download size={16} />
                   {exportProgress?.active ? 'Đang xuất JSON...' : 'Export JSON'}
                 </button>
-                <button type="button" onClick={onExportBackup} disabled={Boolean(backupProgress?.active)} className="inline-flex items-center gap-2 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-4 py-2.5 text-sm font-semibold text-[var(--text-primary)] transition-colors hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:opacity-60">Export Backup</button>
-                <button type="button" onClick={onImportBackup} disabled={Boolean(backupProgress?.active)} className="inline-flex items-center gap-2 rounded-lg border border-[var(--accent-border)] bg-[var(--surface-panel)] px-4 py-2.5 text-sm font-semibold text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:opacity-60">Import Backup</button>
-                <button type="button" onClick={onExportStreamingBackup} disabled={Boolean(backupProgress?.active)} className="inline-flex items-center gap-2 rounded-lg border border-[var(--success-border)] bg-[var(--success-soft)] px-4 py-2.5 text-sm font-semibold text-[var(--success)] transition-colors hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--success)] disabled:opacity-60">Export Streaming</button>
-                <button type="button" onClick={onImportStreamingBackup} disabled={Boolean(backupProgress?.active)} className="inline-flex items-center gap-2 rounded-lg border border-[var(--success-border)] bg-[var(--surface-panel)] px-4 py-2.5 text-sm font-semibold text-[var(--success)] transition-colors hover:bg-[var(--success-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--success)] disabled:opacity-60">Import Streaming</button>
+                <button type="button" onClick={onExportBackup} disabled={Boolean(backupProgress?.active)} className={`inline-flex items-center gap-2 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-4 py-2.5 text-sm font-semibold text-[var(--text-primary)] hover:opacity-90 active:scale-[0.98] ${GPU_TRANSITION_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:opacity-60`}>Export Backup</button>
+                <button type="button" onClick={onImportBackup} disabled={Boolean(backupProgress?.active)} className={`inline-flex items-center gap-2 rounded-lg border border-[var(--accent-border)] bg-[var(--surface-panel)] px-4 py-2.5 text-sm font-semibold text-[var(--text-secondary)] hover:opacity-90 active:scale-[0.98] ${GPU_TRANSITION_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:opacity-60`}>Import Backup</button>
+                <button type="button" onClick={onExportStreamingBackup} disabled={Boolean(backupProgress?.active)} className={`inline-flex items-center gap-2 rounded-lg border border-[var(--success-border)] bg-[var(--success-soft)] px-4 py-2.5 text-sm font-semibold text-[var(--success)] hover:opacity-90 active:scale-[0.98] ${GPU_TRANSITION_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--success)] disabled:opacity-60`}>Export Streaming</button>
+                <button type="button" onClick={onImportStreamingBackup} disabled={Boolean(backupProgress?.active)} className={`inline-flex items-center gap-2 rounded-lg border border-[var(--success-border)] bg-[var(--surface-panel)] px-4 py-2.5 text-sm font-semibold text-[var(--success)] hover:opacity-90 active:scale-[0.98] ${GPU_TRANSITION_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--success)] disabled:opacity-60`}>Import Streaming</button>
                 <button
                   type="button"
                   onClick={clearAll}
-                  className="inline-flex items-center gap-2 rounded-lg border border-[var(--danger-border)] bg-[var(--surface-panel)] px-4 py-2.5 text-sm font-semibold text-[var(--danger)] transition-colors hover:bg-[var(--danger-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--danger)]"
+                  className={`inline-flex items-center gap-2 rounded-lg border border-[var(--danger-border)] bg-[var(--surface-panel)] px-4 py-2.5 text-sm font-semibold text-[var(--danger)] hover:opacity-90 active:scale-[0.98] ${GPU_TRANSITION_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--danger)]`}
                 >
                   <Trash2 size={16} />
                   Xóa toàn bộ
@@ -1059,7 +1036,7 @@ export default function LearningManager({
                       type="button"
                       onClick={onDismissBackupNotice}
                       aria-label="Đóng thông báo backup"
-                      className="rounded p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                      className={`rounded p-1 text-[var(--text-muted)] hover:opacity-90 ${GPU_TRANSITION_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]`}
                     >
                       <X size={14} />
                     </button>
@@ -1071,87 +1048,13 @@ export default function LearningManager({
 
           {tab === 'review' && (
             <div className="space-y-3">
-              {reviewProposals.length ? reviewProposals.map((proposal) => {
-                const questionChanged = (proposal.originalRecord.question || '') !== (proposal.proposedRecord.question || '');
-                const answerChanged = (proposal.originalRecord.answer || '') !== (proposal.proposedRecord.answer || '');
-                const unifiedQuestionDiff = questionChanged
-                  ? buildUnifiedDiffSegments(proposal.originalRecord.question || '', proposal.proposedRecord.question || '')
-                  : null;
-                const unifiedAnswerDiff = answerChanged
-                  ? buildUnifiedDiffSegments(proposal.originalRecord.answer || '', proposal.proposedRecord.answer || '')
-                  : null;
-                const similarityPercent = Number.isFinite(proposal.similarity)
-                  ? Math.round(proposal.similarity * 100)
-                  : null;
-                return (
-                <article key={proposal.proposalId} className="demi-learning-card rounded-xl border p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="font-semibold text-[var(--text-primary)]">Đề xuất cập nhật knowledge</h3>
-                    <span className="font-mono-num text-xs text-[var(--text-muted)]">{formatDate(proposal.createdAt)}</span>
-                  </div>
-                  <div className="mt-1.5 flex items-center gap-3">
-                    <p className="font-mono-num text-xs text-[var(--text-muted)]">
-                      Mức tương đồng: {similarityPercent !== null ? `${similarityPercent}%` : 'chưa xác định'}
-                    </p>
-                    {similarityPercent !== null && (
-                      <div className="h-1.5 w-24 overflow-hidden rounded-full bg-[var(--surface-panel)]">
-                        <div className="h-full rounded-full bg-[var(--warning)]" style={{ width: `${similarityPercent}%` }} />
-                      </div>
-                    )}
-                  </div>
-                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                    <section className="rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] p-3">
-                      <h4 className="text-xs font-semibold text-[var(--text-muted)]">Đang lưu</h4>
-                      <p className="mt-2 text-sm font-semibold text-[var(--text-primary)]">{proposal.originalRecord.question}</p>
-                      <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--text-secondary)]">{proposal.originalRecord.answer}</p>
-                    </section>
-                    <section className="rounded-lg border border-[var(--warning-border)] bg-[var(--warning-soft)] p-3">
-                      <h4 className="text-xs font-semibold text-[var(--warning)]">Đề xuất</h4>
-                      <p className="mt-2 text-sm font-semibold text-[var(--text-primary)]">{proposal.proposedRecord.question}</p>
-                      <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--text-secondary)]">{proposal.proposedRecord.answer}</p>
-                    </section>
-                  </div>
-                  {(unifiedQuestionDiff || unifiedAnswerDiff) && (
-                    <div
-                      aria-label="So sánh thay đổi đề xuất"
-                      className="mt-3 rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-2 text-xs text-[var(--text-secondary)]"
-                    >
-                      <p className="font-semibold text-[var(--text-muted)]">So sánh thay đổi</p>
-                      {unifiedQuestionDiff && (
-                        <p className="mt-1 font-medium text-[var(--text-primary)]">
-                          <DiffTextSegments segments={unifiedQuestionDiff} mode="unified" />
-                        </p>
-                      )}
-                      {unifiedAnswerDiff && (
-                        <p className="mt-1 whitespace-pre-wrap">
-                          <DiffTextSegments segments={unifiedAnswerDiff} mode="unified" />
-                        </p>
-                      )}
-                    </div>
-                  )}
-                  <div className="mt-3 flex justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onResolveReview?.(proposal.proposalId, 'reject')}
-                      className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
-                    >
-                      Từ chối
-                    </button>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const resolved = await onResolveReview?.(proposal.proposalId, 'accept');
-                        if (resolved) refreshActivePage();
-                      }}
-                      className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent-strong)] px-3 py-2 text-xs font-semibold text-white hover:bg-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
-                    >
-                      <Check size={14} />
-                      Chấp thuận phiên bản mới
-                    </button>
-                  </div>
-                </article>
-                );
-              }) : <EmptyState>Không có đề xuất nào đang chờ rà soát.</EmptyState>}
+              {reviewProposals.length ? reviewProposals.map((proposal) => (
+                <ReviewProposalCard
+                  key={proposal.proposalId}
+                  proposal={proposal}
+                  onResolve={handleResolveReviewProposal}
+                />
+              )) : <EmptyState>Không có đề xuất nào đang chờ rà soát.</EmptyState>}
             </div>
           )}
 
@@ -1159,15 +1062,10 @@ export default function LearningManager({
             <div className="space-y-3">
               {unknown.length ? (
                 unknown.map((item) => (
-                  <article
+                  <UnknownQuestionCard
                     key={getLegacyItemKey(item, 'unknown')}
-                    className="demi-learning-card rounded-xl border p-4"
-                  >
-                    <p className="font-medium text-[var(--text-primary)]">{item.question}</p>
-                    <p className="font-mono-num mt-1 text-xs text-[var(--text-muted)]">
-                      {formatDate(item.createdAt)}
-                    </p>
-                  </article>
+                    item={item}
+                  />
                 ))
               ) : (
                 <EmptyState>Chưa ghi nhận câu hỏi chưa biết.</EmptyState>
@@ -1181,12 +1079,8 @@ export default function LearningManager({
                 <div className="flex justify-end">
                   <button
                     type="button"
-                    onClick={() => {
-                      if (window.confirm('Xóa toàn bộ lịch sử học? Kiến thức đã học và câu hỏi chưa biết sẽ không bị ảnh hưởng.')) {
-                        onClearHistory?.();
-                      }
-                    }}
-                    className="inline-flex items-center gap-2 rounded-lg border border-[var(--danger-border)] bg-[var(--surface-panel)] px-3 py-2 text-xs font-semibold text-[var(--danger)] hover:bg-[var(--danger-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--danger)]"
+                    onClick={handleClearHistoryClick}
+                    className={`inline-flex items-center gap-2 rounded-lg border border-[var(--danger-border)] bg-[var(--surface-panel)] px-3 py-2 text-xs font-semibold text-[var(--danger)] hover:opacity-90 active:scale-[0.98] ${GPU_TRANSITION_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--danger)]`}
                   >
                     <Trash2 size={14} />
                     Xóa toàn bộ lịch sử
@@ -1195,51 +1089,13 @@ export default function LearningManager({
               )}
               {history.length ? (
                 history.map((item, index) => (
-                  <article
+                  <HistoryItemCard
                     key={getLegacyItemKey(item, 'history')}
-                    className="demi-learning-card rounded-xl border p-4"
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2 text-xs font-semibold text-[var(--accent)]">
-                        <Clock3 size={14} />
-                        {historyActionLabel(item.action)}
-                      </div>
-                      <button
-                        type="button"
-                        aria-label={`Xóa lịch sử: ${item.question || item.id || index + 1}`}
-                        onClick={() => {
-                          if (window.confirm('Xóa mục lịch sử này? Dữ liệu kiến thức hiện tại không bị ảnh hưởng.')) {
-                            onDeleteHistoryEntry?.(index);
-                          }
-                        }}
-                        className="rounded-lg p-1.5 text-[var(--danger)] hover:bg-[var(--danger-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--danger)]"
-                        title="Xóa mục lịch sử"
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </div>
-                    <p className="mt-1 text-sm text-[var(--text-primary)]">
-                      {item.question || item.id || 'Thay đổi dữ liệu'}
-                    </p>
-                    <p className="font-mono-num mt-1 text-xs text-[var(--text-muted)]">
-                      {formatDate(item.at)}
-                    </p>
-                    {item.before && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          if (window.confirm('Khôi phục trạng thái kiến thức trước thay đổi này?')) {
-                            await onRestore(item.before);
-                            refreshActivePage();
-                          }
-                        }}
-                        className="mt-2 inline-flex items-center gap-1 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
-                      >
-                        <RotateCcw size={13} />
-                        Khôi phục trước thay đổi
-                      </button>
-                    )}
-                  </article>
+                    item={item}
+                    index={index}
+                    onDeleteHistoryItem={handleDeleteHistoryItem}
+                    onRestoreHistorySnapshot={handleRestoreHistorySnapshot}
+                  />
                 ))
               ) : (
                 <EmptyState>Lịch sử học đã được xóa hoặc chưa có thao tác nào.</EmptyState>
@@ -1285,7 +1141,9 @@ export default function LearningManager({
       </div>
     </section>
   );
-}
+});
+
+export default LearningManager;
 
 async function loadLearnedKnowledgeOverview() {
   const [page, total] = await Promise.all([
@@ -1708,29 +1566,484 @@ export function useLearningManagement({ appendBotReply, clearExportReview }) {
   };
 }
 
-function ProgressBar({ value, fillClassName = 'bg-[var(--accent)]' }) {
+const ProgressBar = memo(function ProgressBar({ value, fillClassName = 'bg-[var(--accent)]' }) {
   const width = Math.max(0, Math.min(100, Number(value) || 0));
   return (
     <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-panel)]">
-      <div className={`h-full rounded-full ${fillClassName}`} style={{ width: `${width}%` }} />
+      <div
+        className={`h-full w-full origin-left rounded-full ${fillClassName}`}
+        style={{ transform: `scaleX(${width / 100})` }}
+      />
     </div>
   );
-}
+});
 
-function StatCard({ label, value }) {
+const StatCard = memo(function StatCard({ label, value }) {
   return (
     <div className="demi-learning-card rounded-xl border p-3">
       <p className="text-xs text-[var(--text-muted)]">{label}</p>
       <strong className="font-mono-num mt-1 block text-xl font-bold text-[var(--text-primary)]">{value}</strong>
     </div>
   );
-}
+});
 
-function EmptyState({ children }) {
+const KnowledgeItem = memo(function KnowledgeItem({
+  item,
+  isEditing,
+  editQuestion,
+  editAnswer,
+  showEditPreview,
+  previewKeywords,
+  versions,
+  isVersionLoading,
+  versionError,
+  canLoadVersions,
+  canRestoreVersion,
+  onStartEdit,
+  onCancelEdit,
+  onEditQuestionChange,
+  onEditAnswerChange,
+  onToggleEditPreview,
+  onSaveEdit,
+  onDelete,
+  onToggleVersions,
+  onRestoreVersionItem,
+}) {
+  const editable = isRecordEditable(item);
+  const categoryLabel = formatCategoryLabel(getRecordCategory(item));
+  const sourceLabel = formatSourceLabel(item.source);
+  const activeVersionContent = versions?.find((v) => v.status === 'active')?.content || {
+    question: item.question,
+    answer: item.answer,
+  };
+  const editValidationError = isEditing
+    ? (!editQuestion.trim() ? 'Câu hỏi không được để trống.' : !editAnswer.trim() ? 'Câu trả lời không được để trống.' : '')
+    : '';
+
+  return (
+    <article className="demi-learning-card demi-list-card rounded-xl border p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="font-semibold text-[var(--text-primary)]">
+            {getRecordDisplayQuestion(item)}
+          </h3>
+          <p className="mt-2 whitespace-pre-wrap text-sm text-[var(--text-secondary)]">
+            {item.answer}
+          </p>
+          <p className="mt-2 break-words text-[11px] text-[var(--text-muted)]">
+            {sourceLabel} · {categoryLabel}
+            {(item.keywords || []).length > 0 ? ` · ${(item.keywords || []).join(', ')}` : ''}
+            {` · ${item.status || 'approved'}`}
+            {item.source === 'user_learning' ? ' · Người dùng dạy' : ''}
+          </p>
+        </div>
+
+        {editable && (
+          <div className="flex shrink-0 gap-1">
+            <button
+              type="button"
+              onClick={() => onStartEdit(item)}
+              title="Sửa"
+              aria-label={`Sửa: ${item.question}`}
+              className={`rounded-lg p-2 text-[var(--accent)] hover:opacity-85 active:scale-[0.96] ${GPU_TRANSITION_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]`}
+            >
+              <Pencil size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={() => onDelete(item.id)}
+              title="Xóa"
+              aria-label={`Xóa: ${item.question}`}
+              className={`rounded-lg p-2 text-[var(--danger)] hover:opacity-85 active:scale-[0.96] ${GPU_TRANSITION_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--danger)]`}
+            >
+              <Trash2 size={16} />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {isEditing && (
+        <div className="mt-3 space-y-2.5 border-t border-[var(--border)] pt-3">
+          <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
+            <span className="font-semibold text-[var(--text-secondary)]">Chỉnh sửa kiến thức</span>
+            <button
+              type="button"
+              onClick={onToggleEditPreview}
+              aria-expanded={showEditPreview}
+              className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium text-[var(--accent-light)] hover:opacity-85 ${GPU_TRANSITION_CLASS}`}
+            >
+              <Eye size={13} />
+              <span>{showEditPreview ? 'Ẩn xem trước' : 'Xem trước trực tiếp'}</span>
+            </button>
+          </div>
+          <label htmlFor="learning-edit-question" className="block">
+            <span className="sr-only">Câu hỏi</span>
+            <input
+              id="learning-edit-question"
+              name="learningEditQuestion"
+              type="text"
+              value={editQuestion}
+              onChange={(event) => onEditQuestionChange(event.target.value)}
+              aria-label="Câu hỏi"
+              maxLength={500}
+              className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-main)] px-3 py-2 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/20"
+            />
+            <span className="font-mono-num mt-1 block text-right text-[11px] text-[var(--text-muted)]">
+              {editQuestion.trim().length}/500 ký tự
+            </span>
+          </label>
+          <label htmlFor="learning-edit-answer" className="block">
+            <span className="sr-only">Câu trả lời</span>
+            <textarea
+              id="learning-edit-answer"
+              name="learningEditAnswer"
+              value={editAnswer}
+              onChange={(event) => onEditAnswerChange(event.target.value)}
+              aria-label="Câu trả lời"
+              maxLength={10000}
+              rows={4}
+              className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-main)] px-3 py-2 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/20"
+            />
+            <span className="font-mono-num mt-1 block text-right text-[11px] text-[var(--text-muted)]">
+              {editAnswer.trim().length}/10.000 ký tự
+            </span>
+          </label>
+          {showEditPreview && (
+            <div
+              role="region"
+              aria-label="Xem trước bản ghi đang sửa"
+              className="rounded-lg border border-[var(--accent-border)] bg-[var(--surface-raised)] p-3 text-xs"
+            >
+              <p className="font-semibold text-[var(--accent-light)]">Xem trước hiển thị</p>
+              <p className="mt-1.5 text-sm font-semibold text-[var(--text-primary)]">
+                {editQuestion.trim() || '(Chưa có câu hỏi)'}
+              </p>
+              <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--text-secondary)]">
+                {editAnswer.trim() || '(Chưa có câu trả lời)'}
+              </p>
+              {previewKeywords.length > 0 && (
+                <p className="mt-2 text-[11px] text-[var(--text-muted)]">
+                  Từ khóa gợi ý: {previewKeywords.join(' · ')}
+                </p>
+              )}
+            </div>
+          )}
+          {editValidationError && (
+            <p className="text-xs text-[var(--warning)]">{editValidationError}</p>
+          )}
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={onCancelEdit}
+              className={`rounded-lg border border-[var(--border)] px-3 py-2 text-sm text-[var(--text-secondary)] hover:opacity-85 active:scale-[0.98] ${GPU_TRANSITION_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]`}
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              onClick={onSaveEdit}
+              disabled={Boolean(editValidationError)}
+              className={`rounded-lg bg-[var(--accent-strong)] px-3 py-2 text-sm font-semibold text-white hover:opacity-90 active:scale-[0.98] ${GPU_TRANSITION_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50`}
+            >
+              Lưu thay đổi
+            </button>
+          </div>
+        </div>
+      )}
+      {editable && (
+        <div className="mt-3 border-t border-[var(--border)] pt-3">
+          <button
+            type="button"
+            onClick={() => onToggleVersions(item.id)}
+            disabled={!canLoadVersions || isVersionLoading}
+            className={`rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:opacity-90 active:scale-[0.98] ${GPU_TRANSITION_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:opacity-50`}
+          >
+            {isVersionLoading
+              ? 'Đang tải phiên bản…'
+              : versions
+                ? 'Ẩn lịch sử phiên bản'
+                : 'Lịch sử phiên bản'}
+          </button>
+          {versionError && <p role="alert" className="mt-2 text-xs text-[var(--danger)]">{versionError}</p>}
+          {versions && (
+            <ol className="mt-3 space-y-2">
+              {versions.map((version) => {
+                const isActive = version.status === 'active';
+                const hasAnswerChange = !isActive &&
+                  (version.content.answer || '') !== (activeVersionContent.answer || '');
+                const unifiedAnswerDiff = hasAnswerChange
+                  ? buildUnifiedDiffSegments(version.content.answer || '', activeVersionContent.answer || '')
+                  : null;
+                return (
+                  <li key={version.versionId} className="rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-[var(--text-secondary)]">
+                        {isActive ? 'Phiên bản hiện hành' : 'Phiên bản cũ'}
+                      </span>
+                      <time className="font-mono-num text-[var(--text-muted)]">{formatDate(version.createdAt)}</time>
+                    </div>
+                    <p className="mt-2 text-sm font-medium text-[var(--text-primary)]">{version.content.question}</p>
+                    <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--text-secondary)]">{version.content.answer}</p>
+                    {unifiedAnswerDiff && (
+                      <div className="mt-2 rounded-md border border-[var(--border)] bg-[var(--surface-main)]/65 px-2.5 py-1.5 text-xs text-[var(--text-secondary)]">
+                        <span className="font-semibold text-[var(--text-muted)]">Thay đổi so với hiện hành: </span>
+                        <DiffTextSegments segments={unifiedAnswerDiff} mode="unified" />
+                      </div>
+                    )}
+                    {!isActive && canRestoreVersion && (
+                      <button
+                        type="button"
+                        onClick={() => onRestoreVersionItem(item.id, version)}
+                        className={`mt-2 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:opacity-90 active:scale-[0.98] ${GPU_TRANSITION_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]`}
+                      >
+                        Khôi phục phiên bản này
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </div>
+      )}
+    </article>
+  );
+});
+
+const ReviewProposalCard = memo(function ReviewProposalCard({ proposal, onResolve }) {
+  const originalQuestion = proposal.originalRecord.question || '';
+  const proposedQuestion = proposal.proposedRecord.question || '';
+  const originalAnswer = proposal.originalRecord.answer || '';
+  const proposedAnswer = proposal.proposedRecord.answer || '';
+
+  const unifiedQuestionDiff = useMemo(
+    () => (originalQuestion !== proposedQuestion
+      ? buildUnifiedDiffSegments(originalQuestion, proposedQuestion)
+      : null),
+    [originalQuestion, proposedQuestion],
+  );
+  const unifiedAnswerDiff = useMemo(
+    () => (originalAnswer !== proposedAnswer
+      ? buildUnifiedDiffSegments(originalAnswer, proposedAnswer)
+      : null),
+    [originalAnswer, proposedAnswer],
+  );
+  const similarityPercent = Number.isFinite(proposal.similarity)
+    ? Math.round(proposal.similarity * 100)
+    : null;
+
+  return (
+    <article className="demi-learning-card demi-list-card rounded-xl border p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-semibold text-[var(--text-primary)]">Đề xuất cập nhật knowledge</h3>
+        <span className="font-mono-num text-xs text-[var(--text-muted)]">{formatDate(proposal.createdAt)}</span>
+      </div>
+      <div className="mt-1.5 flex items-center gap-3">
+        <p className="font-mono-num text-xs text-[var(--text-muted)]">
+          Mức tương đồng: {similarityPercent !== null ? `${similarityPercent}%` : 'chưa xác định'}
+        </p>
+        {similarityPercent !== null && (
+          <div className="h-1.5 w-24 overflow-hidden rounded-full bg-[var(--surface-panel)]">
+            <div className="h-full rounded-full bg-[var(--warning)]" style={{ width: `${similarityPercent}%` }} />
+          </div>
+        )}
+      </div>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <section className="rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] p-3">
+          <h4 className="text-xs font-semibold text-[var(--text-muted)]">Đang lưu</h4>
+          <p className="mt-2 text-sm font-semibold text-[var(--text-primary)]">{proposal.originalRecord.question}</p>
+          <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--text-secondary)]">{proposal.originalRecord.answer}</p>
+        </section>
+        <section className="rounded-lg border border-[var(--warning-border)] bg-[var(--warning-soft)] p-3">
+          <h4 className="text-xs font-semibold text-[var(--warning)]">Đề xuất</h4>
+          <p className="mt-2 text-sm font-semibold text-[var(--text-primary)]">{proposal.proposedRecord.question}</p>
+          <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--text-secondary)]">{proposal.proposedRecord.answer}</p>
+        </section>
+      </div>
+      {(unifiedQuestionDiff || unifiedAnswerDiff) && (
+        <div
+          aria-label="So sánh thay đổi đề xuất"
+          className="mt-3 rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-2 text-xs text-[var(--text-secondary)]"
+        >
+          <p className="font-semibold text-[var(--text-muted)]">So sánh thay đổi</p>
+          {unifiedQuestionDiff && (
+            <p className="mt-1 font-medium text-[var(--text-primary)]">
+              <DiffTextSegments segments={unifiedQuestionDiff} mode="unified" />
+            </p>
+          )}
+          {unifiedAnswerDiff && (
+            <p className="mt-1 whitespace-pre-wrap">
+              <DiffTextSegments segments={unifiedAnswerDiff} mode="unified" />
+            </p>
+          )}
+        </div>
+      )}
+      <div className="mt-3 flex justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => onResolve(proposal.proposalId, 'reject')}
+          className={`rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:opacity-90 active:scale-[0.98] ${GPU_TRANSITION_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]`}
+        >
+          Từ chối
+        </button>
+        <button
+          type="button"
+          onClick={() => onResolve(proposal.proposalId, 'accept')}
+          className={`inline-flex items-center gap-1 rounded-lg bg-[var(--accent-strong)] px-3 py-2 text-xs font-semibold text-white hover:opacity-90 active:scale-[0.98] ${GPU_TRANSITION_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]`}
+        >
+          <Check size={14} />
+          Chấp thuận phiên bản mới
+        </button>
+      </div>
+    </article>
+  );
+});
+
+const UnknownQuestionCard = memo(function UnknownQuestionCard({ item }) {
+  return (
+    <article className="demi-learning-card demi-list-card rounded-xl border p-4">
+      <p className="font-medium text-[var(--text-primary)]">{item.question}</p>
+      <p className="font-mono-num mt-1 text-xs text-[var(--text-muted)]">
+        {formatDate(item.createdAt)}
+      </p>
+    </article>
+  );
+});
+
+const HistoryItemCard = memo(function HistoryItemCard({
+  item,
+  index,
+  onDeleteHistoryItem,
+  onRestoreHistorySnapshot,
+}) {
+  return (
+    <article className="demi-learning-card demi-list-card rounded-xl border p-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-xs font-semibold text-[var(--accent)]">
+          <Clock3 size={14} />
+          {historyActionLabel(item.action)}
+        </div>
+        <button
+          type="button"
+          aria-label={`Xóa lịch sử: ${item.question || item.id || index + 1}`}
+          onClick={() => onDeleteHistoryItem(index)}
+          className={`rounded-lg p-1.5 text-[var(--danger)] hover:opacity-85 active:scale-[0.96] ${GPU_TRANSITION_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--danger)]`}
+          title="Xóa mục lịch sử"
+        >
+          <Trash2 size={15} />
+        </button>
+      </div>
+      <p className="mt-1 text-sm text-[var(--text-primary)]">
+        {item.question || item.id || 'Thay đổi dữ liệu'}
+      </p>
+      <p className="font-mono-num mt-1 text-xs text-[var(--text-muted)]">
+        {formatDate(item.at)}
+      </p>
+      {item.before && (
+        <button
+          type="button"
+          onClick={() => onRestoreHistorySnapshot(item.before)}
+          className={`mt-2 inline-flex items-center gap-1 rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:opacity-90 active:scale-[0.98] ${GPU_TRANSITION_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]`}
+        >
+          <RotateCcw size={13} />
+          Khôi phục trước thay đổi
+        </button>
+      )}
+    </article>
+  );
+});
+
+const ConflictCard = memo(function ConflictCard({
+  conflict,
+  conflictIndex,
+  action,
+  deleteOld,
+  onActionChange,
+  onDeleteOldChange,
+}) {
+  const canDeleteOld = canActionDeleteOld(action);
+  const entryQuestion = getRecordDisplayQuestion(conflict.entry);
+  const existingQuestion = getRecordDisplayQuestion(conflict.existing);
+  const answerDiff = useMemo(
+    () => getCachedConflictDiff(conflict),
+    [conflict],
+  );
+
+  return (
+    <div className="demi-learning-card demi-list-card rounded-xl border p-3">
+      <p className="text-xs font-semibold text-[var(--text-muted)]">
+        #{conflictIndex + 1} · {conflict.reason}
+      </p>
+      <p className="mt-2 text-sm font-semibold text-[var(--text-primary)]">
+        {entryQuestion || '(Câu hỏi rỗng)'}
+      </p>
+      {existingQuestion && !areQuestionsEquivalent(existingQuestion, entryQuestion) && (
+        <p className="mt-1 text-xs text-[var(--text-muted)]">
+          Câu hỏi đang lưu: {existingQuestion}
+        </p>
+      )}
+      <p className="mt-1 text-xs text-[var(--text-secondary)]">
+        Đã có:{' '}
+        {conflict.existing?.answer
+          ? <DiffTextSegments segments={answerDiff.beforeSegments} mode="before" />
+          : '(Không có bản ghi hiện tại)'}
+      </p>
+      <p className="mt-1 text-xs text-[var(--text-secondary)]">
+        Đã học:{' '}
+        {conflict.entry?.answer
+          ? <DiffTextSegments segments={answerDiff.afterSegments} mode="after" />
+          : '(Trống)'}
+      </p>
+      <label htmlFor={`learning-conflict-action-${conflictIndex}`} className="mt-3 block">
+        <span className="sr-only">Cách xử lý xung đột {conflictIndex + 1}</span>
+        <select
+          id={`learning-conflict-action-${conflictIndex}`}
+          name={`learningConflictAction-${conflictIndex}`}
+          data-conflict-index={conflictIndex}
+          value={action}
+          onChange={(event) => onActionChange(conflictIndex, event.target.value)}
+          className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-main)] px-3 py-2 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/20"
+        >
+          <option value="" disabled>
+            Chọn cách xử lý xung đột
+          </option>
+          {CONFLICT_ACTION_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label
+        htmlFor={`learning-conflict-delete-old-${conflictIndex}`}
+        className={
+          'mt-2.5 flex items-start gap-2 rounded-lg border border-[var(--border)] px-3 py-2 text-xs ' +
+          (canDeleteOld
+            ? 'cursor-pointer bg-[var(--surface-raised)] text-[var(--text-secondary)]'
+            : 'cursor-not-allowed opacity-60 text-[var(--text-muted)]')
+        }
+      >
+        <input
+          id={`learning-conflict-delete-old-${conflictIndex}`}
+          name={`learningConflictDeleteOld-${conflictIndex}`}
+          type="checkbox"
+          data-conflict-delete-old={conflictIndex}
+          checked={deleteOld}
+          disabled={!canDeleteOld}
+          onChange={(event) => onDeleteOldChange(conflictIndex, event.target.checked)}
+          className="mt-0.5 h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--danger)]"
+        />
+        <span>{deleteOldDescription(action)}</span>
+      </label>
+    </div>
+  );
+});
+
+const EmptyState = memo(function EmptyState({ children }) {
   return (
     <p className="py-10 text-center text-sm text-[var(--text-muted)]">{children}</p>
   );
-}
+});
 
 function deleteOldDescription(action) {
   switch (action) {
@@ -1760,7 +2073,7 @@ function canActionDeleteOld(action) {
   return action === 'replace' || action === 'keep_separate' || action === 'keep_existing';
 }
 
-function buildExportResolutionNotice(conflicts, selectedActions, deleteOldFlags) {
+function buildExportResolutionNotice(conflicts, decisions) {
   const counts = {
     replaceDelete: 0,
     replaceKeep: 0,
@@ -1772,9 +2085,10 @@ function buildExportResolutionNotice(conflicts, selectedActions, deleteOldFlags)
   };
 
   for (let idx = 0; idx < conflicts.length; idx += 1) {
-    const action = selectedActions[idx];
+    const decision = decisions[idx];
+    const action = decision?.action;
     if (!action) continue;
-    const deleteOld = canActionDeleteOld(action) && Boolean(deleteOldFlags[idx]);
+    const deleteOld = canActionDeleteOld(action) && Boolean(decision?.deleteOld);
     if (action === 'replace') {
       if (deleteOld) counts.replaceDelete += 1;
       else counts.replaceKeep += 1;
@@ -1876,7 +2190,7 @@ function buildExportResolutionNotice(conflicts, selectedActions, deleteOldFlags)
   };
 }
 
-function ExportProgressBanner({ progress, onCancel }) {
+const ExportProgressBanner = memo(function ExportProgressBanner({ progress, onCancel }) {
   const total = Number(progress?.total) || 0;
   const processed = Number(progress?.processed) || 0;
   const percent = total > 0 ? Math.min(100, Math.round((processed / total) * 100)) : 0;
@@ -1904,7 +2218,7 @@ function ExportProgressBanner({ progress, onCancel }) {
       </div>
       {total > 0 && (
         <div className="mt-2.5">
-          <ProgressBar value={percent} fillClassName="bg-[var(--accent)] transition-all duration-150" />
+          <ProgressBar value={percent} fillClassName="bg-[var(--accent)] transition-transform duration-150" />
           <p className="font-mono-num mt-1 text-right text-xs text-[var(--text-muted)]">
             {percent}% ({formatLocaleCount(processed)}/{formatLocaleCount(total)})
           </p>
@@ -1912,9 +2226,9 @@ function ExportProgressBanner({ progress, onCancel }) {
       )}
     </section>
   );
-}
+});
 
-function PendingBackupConfirmCard({ pending, busy, onConfirm, onCancel }) {
+const PendingBackupConfirmCard = memo(function PendingBackupConfirmCard({ pending, busy, onConfirm, onCancel }) {
   const isStreaming = pending?.kind === 'streaming-backup';
   const summary = pending?.summary || {};
   const stats = isStreaming
@@ -1993,9 +2307,9 @@ function PendingBackupConfirmCard({ pending, busy, onConfirm, onCancel }) {
       </div>
     </section>
   );
-}
+});
 
-function PendingExportConfirmCard({ pending, busy, onConfirm, onCancel }) {
+const PendingExportConfirmCard = memo(function PendingExportConfirmCard({ pending, busy, onConfirm, onCancel }) {
   const stats = pending?.stats || {};
   return (
     <section
@@ -2039,11 +2353,11 @@ function PendingExportConfirmCard({ pending, busy, onConfirm, onCancel }) {
       </div>
     </section>
   );
-}
+});
 
-function ExportConflictReview({ review, busy = false, onResolve, onCancel }) {
-  const [selectedActions, setSelectedActions] = useState({});
-  const [deleteOldFlags, setDeleteOldFlags] = useState({});
+const ExportConflictReview = memo(function ExportConflictReview({ review, busy = false, onResolve, onCancel }) {
+  const [decisions, setDecisions] = useState({});
+  const decisionsRef = useRef({});
   const [page, setPage] = useState(0);
   const [bulkAction, setBulkAction] = useState('replace');
   const [bulkDeleteOld, setBulkDeleteOld] = useState(false);
@@ -2053,35 +2367,86 @@ function ExportConflictReview({ review, busy = false, onResolve, onCancel }) {
   const safePage = Math.min(page, totalPages - 1);
   const pageStart = safePage * EXPORT_CONFLICTS_PER_PAGE;
   const pageEnd = Math.min(totalConflicts, pageStart + EXPORT_CONFLICTS_PER_PAGE);
-  const visibleConflicts = review.conflicts.slice(pageStart, pageEnd);
 
-  const resolvedCount = review.conflicts.reduce(
-    (count, _, index) => (selectedActions[index] ? count + 1 : count),
-    0,
+  const visibleConflicts = useMemo(
+    () => review.conflicts.slice(pageStart, pageEnd),
+    [review.conflicts, pageStart, pageEnd],
   );
+
+  const resolvedCount = useMemo(
+    () => review.conflicts.reduce((count, _, index) => (decisions[index]?.action ? count + 1 : count), 0),
+    [review.conflicts, decisions],
+  );
+
+  const resolutionNotice = useMemo(
+    () => buildExportResolutionNotice(review.conflicts, decisions),
+    [review.conflicts, decisions],
+  );
+
   const canBulkDeleteOld = canActionDeleteOld(bulkAction);
 
-  const applyBulkChoice = (onlyUnselected) => {
-    const nextActions = { ...selectedActions };
-    const nextDeleteFlags = { ...deleteOldFlags };
+  const handleActionChange = useCallback((conflictIndex, nextAction) => {
+    setDecisions((current) => {
+      const prevEntry = current[conflictIndex];
+      const next = {
+        ...current,
+        [conflictIndex]: {
+          action: nextAction,
+          deleteOld: nextAction === 'skip' || !nextAction ? false : Boolean(prevEntry?.deleteOld),
+        },
+      };
+      decisionsRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const handleDeleteOldChange = useCallback((conflictIndex, checked) => {
+    setDecisions((current) => {
+      const prevEntry = current[conflictIndex];
+      const next = {
+        ...current,
+        [conflictIndex]: {
+          action: prevEntry?.action ?? '',
+          deleteOld: Boolean(checked),
+        },
+      };
+      decisionsRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const applyBulkChoice = useCallback((onlyUnselected) => {
+    const current = decisionsRef.current;
+    const next = { ...current };
     const applyDelete = canBulkDeleteOld && bulkDeleteOld;
     for (let index = 0; index < totalConflicts; index += 1) {
-      if (onlyUnselected && nextActions[index]) continue;
-      nextActions[index] = bulkAction;
-      nextDeleteFlags[index] = applyDelete;
+      if (onlyUnselected && current[index]?.action) continue;
+      next[index] = { action: bulkAction, deleteOld: applyDelete };
     }
-    setSelectedActions(nextActions);
-    setDeleteOldFlags(nextDeleteFlags);
-  };
+    decisionsRef.current = next;
+    startTransition(() => {
+      setDecisions(next);
+    });
+  }, [bulkAction, bulkDeleteOld, canBulkDeleteOld, totalConflicts]);
 
-  const handleResolveClick = () => {
+  const handlePrevPage = useCallback(() => {
+    setPage((p) => Math.max(0, p - 1));
+  }, []);
+
+  const handleNextPage = useCallback(() => {
+    setPage((p) => Math.min(totalPages - 1, p + 1));
+  }, [totalPages]);
+
+  const handleResolveClick = useCallback(() => {
+    const latest = decisionsRef.current;
     const choices = review.conflicts.map((_, conflictIndex) => {
-      const action = selectedActions[conflictIndex] ?? '';
-      const deleteOld = canActionDeleteOld(action) && Boolean(deleteOldFlags[conflictIndex]);
+      const entry = latest[conflictIndex];
+      const action = entry?.action ?? '';
+      const deleteOld = canActionDeleteOld(action) && Boolean(entry?.deleteOld);
       return deleteOld ? { action, deleteOld: true } : action;
     });
     onResolve?.(choices);
-  };
+  }, [onResolve, review.conflicts]);
 
   return (
     <section
@@ -2155,14 +2520,14 @@ function ExportConflictReview({ review, busy = false, onResolve, onCancel }) {
             <button
               type="button"
               onClick={() => applyBulkChoice(true)}
-              className="rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:brightness-110"
+              className={`rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:opacity-90 active:scale-[0.98] ${GPU_TRANSITION_CLASS}`}
             >
               Áp dụng cho mục chưa chọn
             </button>
             <button
               type="button"
               onClick={() => applyBulkChoice(false)}
-              className="rounded-lg border border-[var(--border)] bg-[var(--surface-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--surface-hover)]"
+              className={`rounded-lg border border-[var(--border)] bg-[var(--surface-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] hover:opacity-90 active:scale-[0.98] ${GPU_TRANSITION_CLASS}`}
             >
               Áp dụng cho tất cả
             </button>
@@ -2179,16 +2544,16 @@ function ExportConflictReview({ review, busy = false, onResolve, onCancel }) {
             <button
               type="button"
               disabled={safePage === 0}
-              onClick={() => setPage((p) => Math.max(0, p - 1))}
-              className="rounded-lg border border-[var(--border)] bg-[var(--surface-panel)] px-2.5 py-1 font-semibold hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+              onClick={handlePrevPage}
+              className={`rounded-lg border border-[var(--border)] bg-[var(--surface-panel)] px-2.5 py-1 font-semibold hover:opacity-90 active:scale-[0.98] ${GPU_TRANSITION_CLASS} disabled:cursor-not-allowed disabled:opacity-45`}
             >
               Trang trước
             </button>
             <button
               type="button"
               disabled={safePage >= totalPages - 1}
-              onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-              className="rounded-lg border border-[var(--border)] bg-[var(--surface-panel)] px-2.5 py-1 font-semibold hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+              onClick={handleNextPage}
+              className={`rounded-lg border border-[var(--border)] bg-[var(--surface-panel)] px-2.5 py-1 font-semibold hover:opacity-90 active:scale-[0.98] ${GPU_TRANSITION_CLASS} disabled:cursor-not-allowed disabled:opacity-45`}
             >
               Trang sau
             </button>
@@ -2199,123 +2564,43 @@ function ExportConflictReview({ review, busy = false, onResolve, onCancel }) {
       <div className="mt-3 space-y-3">
         {visibleConflicts.map((conflict, localIndex) => {
           const conflictIndex = pageStart + localIndex;
-          const action = selectedActions[conflictIndex] ?? '';
-          const canDeleteOld = canActionDeleteOld(action);
-          const deleteOld = canDeleteOld && Boolean(deleteOldFlags[conflictIndex]);
-          const entryQuestion = getRecordDisplayQuestion(conflict.entry);
-          const existingQuestion = getRecordDisplayQuestion(conflict.existing);
-          const answerDiff = computeTextDiff(
-            conflict.existing?.answer || '',
-            conflict.entry?.answer || ''
-          );
-
+          const decision = decisions[conflictIndex];
+          const action = decision?.action ?? '';
+          const deleteOld = canActionDeleteOld(action) && Boolean(decision?.deleteOld);
           return (
-            <div
+            <ConflictCard
               key={`${conflict.learnedIndex ?? conflictIndex}-${conflict.entry?.id || conflict.entry?.question || 'conflict'}`}
-              className="demi-learning-card rounded-xl border p-3"
-            >
-              <p className="text-xs font-semibold text-[var(--text-muted)]">
-                #{conflictIndex + 1} · {conflict.reason}
-              </p>
-              <p className="mt-2 text-sm font-semibold text-[var(--text-primary)]">
-                {entryQuestion || '(Câu hỏi rỗng)'}
-              </p>
-              {existingQuestion && !areQuestionsEquivalent(existingQuestion, entryQuestion) && (
-                <p className="mt-1 text-xs text-[var(--text-muted)]">
-                  Câu hỏi đang lưu: {existingQuestion}
-                </p>
-              )}
-              <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                Đã có:{' '}
-                {conflict.existing?.answer
-                  ? <DiffTextSegments segments={answerDiff.beforeSegments} mode="before" />
-                  : '(Không có bản ghi hiện tại)'}
-              </p>
-              <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                Đã học:{' '}
-                {conflict.entry?.answer
-                  ? <DiffTextSegments segments={answerDiff.afterSegments} mode="after" />
-                  : '(Trống)'}
-              </p>
-              <label htmlFor={`learning-conflict-action-${conflictIndex}`} className="mt-3 block">
-                <span className="sr-only">Cách xử lý xung đột {conflictIndex + 1}</span>
-                <select
-                  id={`learning-conflict-action-${conflictIndex}`}
-                  name={`learningConflictAction-${conflictIndex}`}
-                  data-conflict-index={conflictIndex}
-                  value={action}
-                  onChange={(event) => {
-                    const nextAction = event.target.value;
-                    setSelectedActions((current) => ({ ...current, [conflictIndex]: nextAction }));
-                    if (nextAction === 'skip' || !nextAction) {
-                      setDeleteOldFlags((current) => ({ ...current, [conflictIndex]: false }));
-                    }
-                  }}
-                  className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface-main)] px-3 py-2 text-sm text-[var(--text-primary)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/20"
-                >
-                  <option value="" disabled>
-                    Chọn cách xử lý xung đột
-                  </option>
-                  {CONFLICT_ACTION_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label
-                htmlFor={`learning-conflict-delete-old-${conflictIndex}`}
-                className={
-                  'mt-2.5 flex items-start gap-2 rounded-lg border border-[var(--border)] px-3 py-2 text-xs ' +
-                  (canDeleteOld
-                    ? 'cursor-pointer bg-[var(--surface-raised)] text-[var(--text-secondary)]'
-                    : 'cursor-not-allowed opacity-60 text-[var(--text-muted)]')
-                }
-              >
-                <input
-                  id={`learning-conflict-delete-old-${conflictIndex}`}
-                  name={`learningConflictDeleteOld-${conflictIndex}`}
-                  type="checkbox"
-                  data-conflict-delete-old={conflictIndex}
-                  checked={deleteOld}
-                  disabled={!canDeleteOld}
-                  onChange={(event) => {
-                    const checked = event.target.checked;
-                    setDeleteOldFlags((current) => ({ ...current, [conflictIndex]: checked }));
-                  }}
-                  className="mt-0.5 h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--danger)]"
-                />
-                <span>{deleteOldDescription(action)}</span>
-              </label>
-            </div>
+              conflict={conflict}
+              conflictIndex={conflictIndex}
+              action={action}
+              deleteOld={deleteOld}
+              onActionChange={handleActionChange}
+              onDeleteOldChange={handleDeleteOldChange}
+            />
           );
         })}
       </div>
 
-      {(() => {
-        const notice = buildExportResolutionNotice(review.conflicts, selectedActions, deleteOldFlags);
-        if (!notice) return null;
-        return (
-          <div
-            role="note"
-            className={
-              'mt-3 rounded-lg border px-3 py-2 text-xs ' +
-              (notice.isDestructive
-                ? 'border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger)]'
-                : 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--text-primary)]')
-            }
-          >
-            <p className="leading-relaxed">{notice.summaryText}</p>
-            {notice.items && (
-              <ul className="mt-1 list-disc space-y-0.5 pl-4">
-                {notice.items.map((itemText) => (
-                  <li key={itemText}>{itemText}</li>
-                ))}
-              </ul>
-            )}
-          </div>
-        );
-      })()}
+      {resolutionNotice && (
+        <div
+          role="note"
+          className={
+            'mt-3 rounded-lg border px-3 py-2 text-xs ' +
+            (resolutionNotice.isDestructive
+              ? 'border-[var(--danger-border)] bg-[var(--danger-soft)] text-[var(--danger)]'
+              : 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--text-primary)]')
+          }
+        >
+          <p className="leading-relaxed">{resolutionNotice.summaryText}</p>
+          {resolutionNotice.items && (
+            <ul className="mt-1 list-disc space-y-0.5 pl-4">
+              {resolutionNotice.items.map((itemText) => (
+                <li key={itemText}>{itemText}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       {review.validationError && (
         <p role="alert" className="mt-3 rounded-lg border border-[var(--danger-border)] bg-[var(--danger-soft)] px-3 py-2 text-xs text-[var(--danger)]">
@@ -2328,7 +2613,7 @@ function ExportConflictReview({ review, busy = false, onResolve, onCancel }) {
           type="button"
           onClick={handleResolveClick}
           disabled={busy}
-          className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent-strong)] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60"
+          className={`inline-flex items-center gap-2 rounded-lg bg-[var(--accent-strong)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 active:scale-[0.98] ${GPU_TRANSITION_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-60`}
         >
           <Check size={16} />
           {busy ? 'Đang tạo JSON...' : 'Áp dụng và tải JSON'}
@@ -2336,11 +2621,11 @@ function ExportConflictReview({ review, busy = false, onResolve, onCancel }) {
         <button
           type="button"
           onClick={onCancel}
-          className="rounded-lg border border-[var(--border)] bg-[var(--surface-panel)] px-4 py-2.5 text-sm text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+          className={`rounded-lg border border-[var(--border)] bg-[var(--surface-panel)] px-4 py-2.5 text-sm text-[var(--text-secondary)] hover:opacity-90 active:scale-[0.98] ${GPU_TRANSITION_CLASS} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]`}
         >
           Hủy Export
         </button>
       </div>
     </section>
   );
-}
+});
