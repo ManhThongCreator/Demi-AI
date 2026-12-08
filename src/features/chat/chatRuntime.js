@@ -391,7 +391,7 @@ export function createChatController({
         startTypewriterReply(
           result.answer,
           result.status === 'unknown'
-            ? { unknownQuestion: cleanText }
+            ? { aiMode: 'knowledge', unknownQuestion: cleanText }
             : {
                 aiMode: 'knowledge',
                 ...(entrySource ? { knowledgeSource: entrySource } : {}),

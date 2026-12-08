@@ -44,53 +44,73 @@ async function runStep(name, label, operation, onProgress, timeoutMs, signal) {
   const stepController = new AbortController();
   const { signal: stepSignal } = stepController;
   let timer;
-  let rejectAbort;
-  const abortPromise = new Promise((_, reject) => {
-    rejectAbort = reject;
+  let resolveAbort;
+  const abortPromise = new Promise((resolve) => {
+    resolveAbort = resolve;
   });
+  abortPromise.catch(() => undefined);
+
   const abortFromParent = () => {
+    resolveAbort();
     stepController.abort();
-    rejectAbort(createAbortError(BOOTSTRAP_ABORT_MESSAGE));
   };
 
   signal?.addEventListener('abort', abortFromParent, { once: true });
+  if (signal?.aborted) abortFromParent();
   reportProgress({ name, label, status: 'running' });
 
   const operationPromise = Promise.resolve().then(() => {
     throwIfAborted(stepSignal);
     return operation(stepSignal);
   });
+  operationPromise.catch(() => undefined);
 
-  const timeoutPromise = new Promise((_, reject) => {
+  const timeoutPromise = new Promise((resolve) => {
     timer = setTimeout(() => {
-      const error = new Error(`Quá thời gian khi thực hiện bước: ${label}.`);
-      error.name = 'TimeoutError';
-      reject(error);
+      resolve();
       // Hủy signal của bước để các đoạn code sau await không tiếp tục ghi dữ liệu.
       stepController.abort();
     }, timeoutMs);
   });
+  timeoutPromise.catch(() => undefined);
 
   try {
-    const result = await Promise.race([
-      operationPromise,
-      timeoutPromise,
-      abortPromise,
+    const outcome = await Promise.race([
+      operationPromise.then(
+        (value) => ({ kind: 'ok', value }),
+        (error) => ({ kind: 'error', error })
+      ),
+      timeoutPromise.then(() => ({ kind: 'timeout' })),
+      abortPromise.then(() => ({ kind: 'abort' })),
     ]);
 
-    throwIfAborted(stepSignal);
-    reportProgress({ name, label, status: 'complete' });
-    return result;
-  } catch (error) {
-    const interrupted = signal?.aborted ||
+    if (outcome.kind === 'ok') {
+      reportProgress({ name, label, status: 'complete' });
+      return outcome.value;
+    }
+
+    let error;
+    if (outcome.kind === 'timeout') {
+      error = new Error('Quá thời gian khi thực hiện bước: ' + label + '.');
+      error.name = 'TimeoutError';
+    } else if (outcome.kind === 'abort') {
+      error = createAbortError(BOOTSTRAP_ABORT_MESSAGE);
+    } else {
+      error = outcome.error;
+    }
+
+    const interrupted = outcome.kind === 'abort' ||
+      outcome.kind === 'timeout' ||
       error?.name === 'AbortError' ||
       error?.name === 'TimeoutError';
+
     if (interrupted) {
       stepController.abort();
       // IndexedDB requests cannot always be cancelled. Drain the active operation
       // before allowing a retry to start, preventing overlapping bootstrap writes.
       await operationPromise.catch(() => undefined);
     }
+
     reportProgress({
       name,
       label,
@@ -157,7 +177,20 @@ export async function initializeDemi(options) {
     signal
   );
 
-  const cutover = await getGenerationCutoverConfig(database).catch(() => ({ mode: 'legacy' }));
+  const cutover = await runStep(
+    'cutover-config',
+    'Đọc cấu hình generation đang hoạt động',
+    () => getGenerationCutoverConfig(database),
+    onProgress,
+    timeoutMs,
+    signal
+  ).catch((error) => {
+    if (signal?.aborted || error?.name === 'AbortError' || error?.name === 'TimeoutError') {
+      throw error;
+    }
+    console.warn('Demi: không đọc được cấu hình generation; tiếp tục với kho legacy.', error);
+    return { mode: 'legacy' };
+  });
   if (cutover?.mode === 'generation') {
     await runStep(
       'generation-verify',
@@ -296,12 +329,12 @@ export function useDemiBootstrap({
   const [externalDataLoading, setExternalDataLoading] = useState(false);
   const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
 
+  const knowledgeDataRef = useRef(knowledgeData);
+  knowledgeDataRef.current = knowledgeData;
+
   // Mỗi bộ đầu vào có một identity riêng để render đầu tiên đã phản ánh trạng thái
   // loading/error chính xác, không cần setState đồng bộ bên trong useEffect.
-  const bootstrapKey = useMemo(
-    () => ({ knowledgeData, baseDataSignature, bootstrapAttempt }),
-    [knowledgeData, baseDataSignature, bootstrapAttempt]
-  );
+  const bootstrapKey = useMemo(() => `${baseDataSignature}::${bootstrapAttempt}`, [baseDataSignature, bootstrapAttempt]);
   const currentBootstrapState = bootstrapProgressState?.key === bootstrapKey
     ? bootstrapProgressState
     : { status: 'loading', progress: null, error: '' };
@@ -329,15 +362,31 @@ export function useDemiBootstrap({
   }, [onInitialized, onFailure]);
 
   useEffect(() => {
+    setBootstrapProgressState({ key: bootstrapKey, status: 'loading', progress: null, error: '' });
+
     const abortController = new AbortController();
     const { signal } = abortController;
     let cancelled = false;
+    let disposed = false;
 
     const searchClient = createKnowledgeSearchClient();
+    const disposeClient = () => {
+      if (disposed) return;
+      disposed = true;
+
+      if (searchClient && typeof searchClient.dispose === 'function') {
+        try {
+          searchClient.dispose();
+        } catch (disposeError) {
+          console.warn('Demi: không thể giải phóng search worker.', disposeError);
+        }
+      }
+    };
+
     searchClientRef.current = searchClient;
 
     initializeDemi({
-      knowledgeData,
+      knowledgeData: knowledgeDataRef.current,
       baseDataSignature,
       searchClient,
       signal, // Truyền signal vào
@@ -370,20 +419,16 @@ export function useDemiBootstrap({
         if (searchClientRef.current === searchClient) {
           searchClientRef.current = null;
         }
-        try {
-          searchClient.dispose?.();
-        } catch (disposeError) {
-          console.warn('Demi: không thể giải phóng search worker sau lỗi khởi tạo.', disposeError);
-        }
+        disposeClient();
 
         console.warn('Demi: IndexedDB chưa sẵn sàng. Chỉ sử dụng dữ liệu gốc đã đóng gói; không nạp kho cá nhân vào RAM.', error);
 
         onFailureRef.current(error);
-        
+
         // Cải thiện thông báo lỗi
         let errorMessage = 'Không thể khởi tạo kho dữ liệu cục bộ.';
         if (error instanceof Error) {
-          if (error.name === 'SecurityError' || error.message.includes('blocked')) {
+          if (error.name === 'SecurityError') {
             errorMessage = 'Trình duyệt đang chặn IndexedDB (có thể do chế độ ẩn danh). Vui lòng tắt ẩn danh để lưu dữ liệu.';
           } else {
             errorMessage = error.message;
@@ -401,19 +446,18 @@ export function useDemiBootstrap({
       cancelled = true;
       abortController.abort(); // Hủy tác vụ khi unmount hoặc re-run
       indexReadyRef.current = false;
-      
+
       // Đảm bảo dispose an toàn
-      if (searchClient && typeof searchClient.dispose === 'function') {
-        searchClient.dispose();
-      }
+      disposeClient();
       if (searchClientRef.current === searchClient) {
         searchClientRef.current = null;
       }
     };
     // Loại bỏ onInitialized, onFailure khỏi dependency array vì đã dùng ref
-  }, [baseDataSignature, bootstrapKey, indexReadyRef, knowledgeData, searchClientRef]);
+  }, [baseDataSignature, bootstrapKey, indexReadyRef, searchClientRef]);
 
   const retryBootstrap = useCallback(() => {
+    setExternalDataLoading(false);
     setBootstrapAttempt((attempt) => attempt + 1);
   }, []);
 

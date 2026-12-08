@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChatSidebar } from '../features/chat/ChatComponents.jsx';
-import ChatWindow from '../features/chat/ChatComponents.jsx';
+import ChatWindow, { ChatSidebar } from '../features/chat/ChatComponents.jsx';
 import LearningManager from '../features/learning/learningFeature.jsx';
 import demiKnowledgeData from '../data/demi-knowledge.json';
 import { useModelRuntime } from '../features/models/useModelRuntime.js';

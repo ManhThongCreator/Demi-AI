@@ -561,7 +561,18 @@ export const ChatSidebar = memo(function ChatSidebar({
     if (!mobileOpen) return undefined;
     const previousFocus = document.activeElement;
     const dialog = mobileDialogRef.current;
-    dialog?.querySelector('button')?.focus();
+    const getFocusableElements = () => {
+      if (!dialog) return [];
+      return [...dialog.querySelectorAll(
+        'button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      )].filter((element) => {
+        const style = window.getComputedStyle(element);
+        return style.display !== 'none' &&
+          style.visibility !== 'hidden' &&
+          element.getClientRects().length > 0;
+      });
+    };
+    getFocusableElements()[0]?.focus();
 
     const handleDialogKeyDown = (event) => {
       if (event.key === 'Escape') {
@@ -571,9 +582,7 @@ export const ChatSidebar = memo(function ChatSidebar({
         return;
       }
       if (event.key !== 'Tab' || !dialog) return;
-      const focusable = [...dialog.querySelectorAll(
-        'button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])'
-      )];
+      const focusable = getFocusableElements();
       if (!focusable.length) return;
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
@@ -813,7 +822,9 @@ export const MessageBubble = memo(function MessageBubble({ message, onTeachQuest
     ? message.aiMode === 'llm'
       ? `${DEFAULT_LLM_MODEL.shortLabel} · ${citations.length ? 'AI + Kho tri thức' : 'AI tự sinh'}`
       : message.aiMode === 'knowledge'
-        ? `Kho tri thức (${formatSourceOriginLabel(message.knowledgeSource || (message.knowledgeOrigin === 'user_learning' ? 'learned' : 'bundled'))})`
+        ? message.unknownQuestion
+          ? 'Chưa tìm thấy kiến thức phù hợp'
+          : `Kho tri thức (${formatSourceOriginLabel(message.knowledgeSource || (message.knowledgeOrigin === 'user_learning' ? 'learned' : 'bundled'))})`
         : ''
     : '';
 

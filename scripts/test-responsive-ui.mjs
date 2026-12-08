@@ -83,29 +83,35 @@ try {
       await page.getByRole('button', { name: 'Mở danh sách chủ đề gợi ý' }).click();
       const mobileDialog = page.getByRole('dialog', { name: 'Menu gợi ý câu hỏi' });
       await mobileDialog.waitFor({ state: 'visible' });
+      const closeSidebarButton = mobileDialog.getByRole('button', { name: 'Đóng thanh bên' });
+      const lastFocusableButton = mobileDialog.getByRole('button', { name: 'Mở quản lý tri thức' });
+      await closeSidebarButton.waitFor({ state: 'visible' });
+      await lastFocusableButton.waitFor({ state: 'visible' });
       await page.waitForFunction(() => {
         const dialog = globalThis.document.querySelector('[role="dialog"][aria-label="Menu gợi ý câu hỏi"]');
-        const first = dialog?.querySelector('div.relative button:not([disabled])');
-        return Boolean(first && globalThis.document.activeElement === first);
-      });
+        const closeButton = dialog?.querySelector('button[aria-label="Đóng thanh bên"]');
+        return Boolean(closeButton && globalThis.document.activeElement === closeButton);
+      }, null, { timeout: 5000 });
 
-      const focusTrapResult = await page.evaluate(() => {
-        const dialog = globalThis.document.querySelector('[role="dialog"][aria-label="Menu gợi ý câu hỏi"]');
-        const panel = dialog?.querySelector('div.relative');
-        const focusable = [...(panel?.querySelectorAll(
-          'button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])'
-        ) || [])];
-        if (focusable.length < 2) return false;
-        focusable.at(-1).focus();
-        return globalThis.document.activeElement === focusable.at(-1);
-      });
-      assert.equal(focusTrapResult, true, 'Menu di động phải có các phần tử nhận focus.');
+      await lastFocusableButton.focus();
+      assert.equal(
+        await lastFocusableButton.evaluate((element) => element === globalThis.document.activeElement),
+        true,
+        'Phần tử focus cuối cùng của menu phải nhận được focus.'
+      );
       await page.keyboard.press('Tab');
-      const focusWrapped = await page.evaluate(() => {
-        const dialog = globalThis.document.querySelector('[role="dialog"][aria-label="Menu gợi ý câu hỏi"]');
-        return globalThis.document.activeElement === dialog?.querySelector('div.relative button');
-      });
-      assert.equal(focusWrapped, true, 'Focus phải quay về đầu menu khi Tab tại phần tử cuối.');
+      assert.equal(
+        await closeSidebarButton.evaluate((element) => element === globalThis.document.activeElement),
+        true,
+        'Focus phải quay về nút Đóng thanh bên khi Tab tại phần tử cuối.'
+      );
+
+      await page.keyboard.press('Shift+Tab');
+      assert.equal(
+        await lastFocusableButton.evaluate((element) => element === globalThis.document.activeElement),
+        true,
+        'Focus phải quay về phần tử cuối khi Shift+Tab tại nút Đóng thanh bên.'
+      );
 
       await page.keyboard.press('Escape');
       await mobileDialog.waitFor({ state: 'detached' });
@@ -124,7 +130,7 @@ try {
 
     await page.getByRole('button', { name: 'Quản lý kiến thức đã học' }).click();
     await page.getByRole('dialog', { name: 'Quản lý kiến thức học được' }).waitFor({ state: 'visible' });
-    await page.getByRole('button', { name: 'Đóng' }).click();
+    await page.getByRole('button', { name: 'Đóng', exact: true }).click();
     await page.getByRole('dialog', { name: 'Quản lý kiến thức học được' }).waitFor({ state: 'detached' });
 
     await page.getByRole('button', { name: 'Chuyển sang chế độ sáng' }).click();
