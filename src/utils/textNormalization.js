@@ -36,6 +36,10 @@ export function uniqueTrimmedStrings(values, maxItems = Infinity) {
   return result;
 }
 
+/**
+ * @param {unknown} keywordSources
+ * @param {{ fallbackText?: string, maxItems?: number, maxLength?: number, truncateLong?: boolean }} [options]
+ */
 export function normalizeRecordKeywords(
   keywordSources = [],
   {
@@ -53,7 +57,7 @@ export function normalizeRecordKeywords(
     if (!trimmed) return;
     if (trimmed.length > maxLength) {
       if (!truncateLong) return;
-      trimmed = trimmed.slice(0, maxLength).trim();
+      trimmed = sliceTextHeadSafe(trimmed, maxLength).trim();
       if (!trimmed) return;
     }
     const dedupeKey = trimmed.normalize('NFC').toLowerCase();
@@ -75,7 +79,7 @@ export function normalizeRecordKeywords(
       if (result.length >= maxItems) break;
     }
     if (result.length === 0) {
-      const bounded = fallbackText.trim().slice(0, maxLength).trim();
+      const bounded = sliceTextHeadSafe(fallbackText.trim(), maxLength).trim();
       tryAdd(bounded);
     }
   }
@@ -110,11 +114,78 @@ export function getRecordDisplayQuestion(record) {
   return keywords[0] || '';
 }
 
+export function sliceTextHeadSafe(text, maxLength) {
+  if (typeof text !== 'string' || maxLength <= 0) return '';
+  if (text.length <= maxLength) {
+    return typeof text.toWellFormed === 'function' ? text.toWellFormed() : text;
+  }
+  let sliced = text.slice(0, maxLength);
+  if (sliced.length > 0) {
+    const lastCode = sliced.charCodeAt(sliced.length - 1);
+    if (lastCode >= 0xd800 && lastCode <= 0xdbff) {
+      sliced = sliced.slice(0, -1);
+    }
+  }
+  return typeof sliced.toWellFormed === 'function' ? sliced.toWellFormed() : sliced;
+}
+
+export function sliceTextTailSafe(text, maxLength) {
+  if (typeof text !== 'string' || maxLength <= 0) return '';
+  if (text.length <= maxLength) {
+    return typeof text.toWellFormed === 'function' ? text.toWellFormed() : text;
+  }
+  let sliced = text.slice(-maxLength);
+  if (sliced.length > 0) {
+    const firstCode = sliced.charCodeAt(0);
+    if (firstCode >= 0xdc00 && firstCode <= 0xdfff) {
+      sliced = sliced.slice(1);
+    }
+  }
+  return typeof sliced.toWellFormed === 'function' ? sliced.toWellFormed() : sliced;
+}
+
+export function getSurrogateSafeSliceIndex(text, index) {
+  if (typeof text !== 'string' || index <= 0) return 0;
+  if (index >= text.length) return text.length;
+  const prevCode = text.charCodeAt(index - 1);
+  if (prevCode >= 0xd800 && prevCode <= 0xdbff) {
+    return index + 1;
+  }
+  return index;
+}
+
+export function createKnowledgeSignature(data) {
+  const qaData = Array.isArray(data?.qaData) ? data.qaData : [];
+  const suggestedQuestions = Array.isArray(data?.suggestedQuestions) ? data.suggestedQuestions : [];
+  if (qaData.length <= 100 && suggestedQuestions.length <= 50) {
+    return JSON.stringify(data);
+  }
+  const firstQa = qaData[0];
+  const midQa = qaData[Math.floor(qaData.length / 2)];
+  const lastQa = qaData[qaData.length - 1];
+  const firstSuggested = suggestedQuestions[0];
+  const lastSuggested = suggestedQuestions[suggestedQuestions.length - 1];
+  return JSON.stringify({
+    version: data?.version ?? data?.schemaVersion ?? null,
+    qaLength: qaData.length,
+    suggestedLength: suggestedQuestions.length,
+    qaSamples: [firstQa, midQa, lastQa].map((item) => ({
+      id: item?.id ?? null,
+      question: item?.question ?? null,
+      answerLength: typeof item?.answer === 'string' ? item.answer.length : 0,
+    })),
+    suggestedSamples: [firstSuggested, lastSuggested].map((item) => item?.id ?? item?.question ?? null),
+  });
+}
+
 export function canonicalizeValue(value) {
   if (Array.isArray(value)) return value.map(canonicalizeValue);
   if (!value || typeof value !== 'object') return value;
   return Object.fromEntries(
-    Object.keys(value).sort().map((key) => [key, canonicalizeValue(value[key])])
+    Object.keys(value)
+      .filter((key) => key !== '__proto__')
+      .sort()
+      .map((key) => [key, canonicalizeValue(value[key])])
   );
 }
 

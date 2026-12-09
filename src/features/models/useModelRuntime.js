@@ -22,7 +22,9 @@ export function useModelRuntime({ searchClientRef }) {
     cached: null,
   });
   const llmClientRef = useRef(null);
+  const ownedSearchClientRef = useRef(null);
   const llmIdleTimerRef = useRef(null);
+  const llmOpSeqRef = useRef(0);
   const generationRef = useRef(0);
   const llmStatusRef = useRef(llmState.status);
   const embeddingStatusRef = useRef(embeddingState.status);
@@ -35,19 +37,35 @@ export function useModelRuntime({ searchClientRef }) {
     const client = createLLMClient({
       onRuntimeChanged: ({ device, dtype }) => {
         if (mountedRef.current) {
-          setLLMState((current) => ({ ...current, device, dtype }));
+          setLLMState((current) => (
+            ['not-loaded', 'removing'].includes(current.status)
+              ? current
+              : { ...current, device, dtype }
+          ));
         }
       },
     });
     llmClientRef.current = client;
     return () => {
       mountedRef.current = false;
+      llmOpSeqRef.current += 1;
       generationRef.current += 1;
-      if (llmIdleTimerRef.current) clearTimeout(llmIdleTimerRef.current);
+      if (llmIdleTimerRef.current) {
+        clearTimeout(llmIdleTimerRef.current);
+        llmIdleTimerRef.current = null;
+      }
       client.dispose();
       llmClientRef.current = null;
+      const ownedSearchClient = ownedSearchClientRef.current;
+      if (ownedSearchClient) {
+        ownedSearchClientRef.current = null;
+        if (searchClientRef.current === ownedSearchClient) {
+          searchClientRef.current = null;
+        }
+        ownedSearchClient.dispose();
+      }
     };
-  }, []);
+  }, [searchClientRef]);
 
   const clearLLMIdleUnload = useCallback(() => {
     if (llmIdleTimerRef.current) {
@@ -58,10 +76,13 @@ export function useModelRuntime({ searchClientRef }) {
 
   const scheduleLLMIdleUnload = useCallback(() => {
     clearLLMIdleUnload();
+    const scheduledSeq = llmOpSeqRef.current;
     llmIdleTimerRef.current = setTimeout(async () => {
+      llmIdleTimerRef.current = null;
+      if (!mountedRef.current || llmOpSeqRef.current !== scheduledSeq) return;
       try {
         await llmClientRef.current?.unload();
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || llmOpSeqRef.current !== scheduledSeq) return;
         setLLMState((current) => ['loaded', 'error'].includes(current.status)
           ? { ...current, status: 'not-loaded', progress: null }
           : current);
@@ -119,11 +140,13 @@ export function useModelRuntime({ searchClientRef }) {
   const loadLLM = useCallback(async () => {
     const client = llmClientRef.current;
     if (!client || ['loading', 'generating', 'removing'].includes(llmStatusRef.current)) return;
+    clearLLMIdleUnload();
+    const opSeq = ++llmOpSeqRef.current;
     setLLMState((current) => ({ ...current, status: 'loading', progress: null, error: '' }));
     try {
       const result = await client.load(DEFAULT_LLM_MODEL, {
         onProgress: (progress) => {
-          if (!mountedRef.current) return;
+          if (!mountedRef.current || llmOpSeqRef.current !== opSeq) return;
           setLLMState((current) => ({
             ...current,
             status: 'loading',
@@ -132,7 +155,7 @@ export function useModelRuntime({ searchClientRef }) {
           }));
         },
       });
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || llmOpSeqRef.current !== opSeq) return;
       setLLMState({
         status: 'loaded',
         progress: null,
@@ -144,20 +167,23 @@ export function useModelRuntime({ searchClientRef }) {
       });
       scheduleLLMIdleUnload();
     } catch (error) {
+      if (llmOpSeqRef.current !== opSeq) return;
       setLLMError(error, 'Không thể nạp mô hình AI.');
     }
-  }, [scheduleLLMIdleUnload, setLLMError]);
+  }, [clearLLMIdleUnload, scheduleLLMIdleUnload, setLLMError]);
 
   const unloadLLM = useCallback(async () => {
     const client = llmClientRef.current;
     if (!client || ['loading', 'removing'].includes(llmStatusRef.current)) return;
     clearLLMIdleUnload();
     invalidateLLMGeneration();
+    const opSeq = ++llmOpSeqRef.current;
     try {
       await client.unload();
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || llmOpSeqRef.current !== opSeq) return;
       setLLMState((current) => ({ ...current, status: 'not-loaded', progress: null, error: '' }));
     } catch (error) {
+      if (llmOpSeqRef.current !== opSeq) return;
       setLLMError(error, 'Không thể giải phóng mô hình.');
     }
   }, [clearLLMIdleUnload, invalidateLLMGeneration, setLLMError]);
@@ -167,11 +193,13 @@ export function useModelRuntime({ searchClientRef }) {
     if (!client || llmStatusRef.current === 'removing') return;
     clearLLMIdleUnload();
     invalidateLLMGeneration();
+    const opSeq = ++llmOpSeqRef.current;
     setLLMState((current) => ({ ...current, status: 'removing', error: '', progress: null }));
     try {
       await client.unload();
+      if (llmOpSeqRef.current !== opSeq) return;
       await client.removeCache(DEFAULT_LLM_MODEL);
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || llmOpSeqRef.current !== opSeq) return;
       setLLMState({
         status: 'not-loaded',
         progress: null,
@@ -182,6 +210,7 @@ export function useModelRuntime({ searchClientRef }) {
         cached: null,
       });
     } catch (error) {
+      if (llmOpSeqRef.current !== opSeq) return;
       setLLMError(error, 'Không thể gỡ dữ liệu mô hình.');
     }
   }, [clearLLMIdleUnload, invalidateLLMGeneration, setLLMError]);
@@ -229,8 +258,13 @@ export function useModelRuntime({ searchClientRef }) {
       setEmbeddingError(error, 'Không thể gỡ mô hình embedding.');
     } finally {
       client.dispose();
+      if (ownedSearchClientRef.current === client) {
+        ownedSearchClientRef.current = null;
+      }
       if (mountedRef.current && searchClientRef.current === client) {
-        searchClientRef.current = createKnowledgeSearchClient();
+        const replacement = createKnowledgeSearchClient();
+        ownedSearchClientRef.current = replacement;
+        searchClientRef.current = replacement;
       }
     }
   }, [searchClientRef, setEmbeddingError]);

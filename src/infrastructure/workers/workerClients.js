@@ -243,6 +243,9 @@ export function createKnowledgeSearchClient() {
       if (options.signal?.aborted) throw createAbortError(SEARCH_ABORT_MESSAGE);
       const buffer = await file.arrayBuffer();
       if (options.signal?.aborted) throw createAbortError(SEARCH_ABORT_MESSAGE);
+      if (!(buffer instanceof ArrayBuffer) || buffer.byteLength <= 0) {
+        throw new Error('Tệp gói kiến thức rỗng hoặc không hợp lệ.');
+      }
       return request('install-pack', { manifest, buffer }, {
         ...options,
         timeoutMs: options.timeoutMs ?? LONG_OPERATION_TIMEOUT_MS,
@@ -278,6 +281,13 @@ export function createLLMClient({ onToken, onProgress, onRuntimeChanged } = {}) 
   let loadedModel = null;
   let lastRuntimeDevice = null;
   let restartState = null;
+
+  function matchesLoadedModel(candidate) {
+    if (!loadedModel) return false;
+    const candidateId = typeof candidate === 'string' ? candidate : candidate?.id;
+    const loadedId = typeof loadedModel === 'string' ? loadedModel : loadedModel?.id;
+    return Boolean(candidateId && loadedId && candidateId === loadedId);
+  }
 
   function clearGeneration(requestId) {
     if (activeGenerationId === requestId) activeGenerationId = null;
@@ -510,6 +520,8 @@ export function createLLMClient({ onToken, onProgress, onRuntimeChanged } = {}) 
         : cancel(activeGenerationId);
     },
     async unload() {
+      loadedModel = null;
+      lastRuntimeDevice = null;
       if (restartState) {
         restartState.cancelled = true;
         resetWorker('LLM Worker đã được giải phóng.');
@@ -531,8 +543,13 @@ export function createLLMClient({ onToken, onProgress, onRuntimeChanged } = {}) 
       resetWorker();
       return result;
     },
-    removeCache(model) {
-      return request('remove-cache', { model });
+    async removeCache(model) {
+      const result = await request('remove-cache', { model });
+      if (matchesLoadedModel(model)) {
+        loadedModel = null;
+        lastRuntimeDevice = null;
+      }
+      return result;
     },
     dispose() {
       bridge.markDisposed();

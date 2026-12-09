@@ -6,12 +6,30 @@ const FALLBACK_MESSAGE =
 const MEDIUM_MATCH_MESSAGE =
   'Mình tìm thấy nội dung tương tự nhưng chưa đủ chắc chắn để trả lời chính xác. Bạn có thể diễn đạt rõ hơn hoặc thêm ngữ cảnh không?';
 
+const GENERIC_KEYWORD_TOKENS = new Set([
+  'a', 'an', 'the', 'is', 'are', 'was', 'were', 'be', 'been', 'being',
+  'what', 'which', 'who', 'whom', 'whose', 'when', 'where', 'why', 'how',
+  'do', 'does', 'did', 'can', 'could', 'should', 'would', 'will',
+  'in', 'on', 'at', 'to', 'for', 'of', 'with', 'by', 'from', 'and', 'or',
+  'la', 'là', 'gì', 'gi', 'nào', 'nao', 'sao', 'của', 'cua', 'và', 'va',
+  'có', 'co', 'không', 'khong', 'cách', 'cach', 'thế', 'the', 'như', 'nhu',
+  'về', 've', 'cho', 'tại', 'tai', 'vì', 'vi', 'khi', 'nếu', 'neu',
+  'ai', 'đâu', 'dau', 'bao', 'nhiêu', 'nhieu', 'mấy', 'may',
+  'tôi', 'toi', 'bạn', 'ban', 'mình', 'minh', 'này', 'nay', 'đó', 'do', 'kia',
+  'được', 'duoc', 'trong', 'ngoài', 'ngoai', 'trên', 'tren', 'dưới', 'duoi',
+  'với', 'voi', 'hay', 'thì', 'thi', 'mà', 'ma', 'nên', 'nen', 'phải', 'phai',
+  'làm', 'lam', 'một', 'hai', 'ba', 'các', 'những', 'nói', 'biết', 'xem', 'dùng',
+  'tìm', 'hỏi', 'trả', 'lời',
+]);
+
+const preparedEntryCache = new WeakMap();
+
 function calculateLevenshteinFromChars(a, b) {
   if (!a.length) return b.length;
   if (!b.length) return a.length;
 
-  let previous = new Uint16Array(b.length + 1);
-  let current = new Uint16Array(b.length + 1);
+  let previous = new Uint32Array(b.length + 1);
+  let current = new Uint32Array(b.length + 1);
   for (let index = 0; index <= b.length; index += 1) {
     previous[index] = index;
   }
@@ -162,11 +180,55 @@ function isApprovedKnowledgeEntry(item) {
   );
 }
 
-function getEntryComparablePhrases(item) {
-  return [
-    item.question,
-    ...(Array.isArray(item.keywords) ? item.keywords : []),
-  ].filter((candidate) => typeof candidate === 'string' && candidate.trim());
+function isSpecificKeywordComparable(preparedKeyword, preparedQuestion) {
+  if (!preparedKeyword?.normalized) return false;
+  if (preparedKeyword.tokens.size >= 2) return true;
+  if (preparedKeyword.tokens.size === 0) {
+    return preparedKeyword.charLength >= 2;
+  }
+  const [singleToken] = preparedKeyword.tokens;
+  if (singleToken.length < 2 || GENERIC_KEYWORD_TOKENS.has(singleToken)) {
+    return false;
+  }
+  if (
+    preparedQuestion &&
+    preparedQuestion.tokens.size >= 2 &&
+    preparedQuestion.tokens.has(singleToken)
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function getPreparedEntryComparables(item) {
+  const questionText = typeof item.question === 'string' && item.question.trim()
+    ? item.question.trim()
+    : '';
+  const keywordTexts = Array.isArray(item.keywords)
+    ? item.keywords.filter((candidate) => typeof candidate === 'string' && candidate.trim())
+    : [];
+  const cacheKey = `${questionText}\u0000${keywordTexts.join('\u0000')}`;
+  const cached = preparedEntryCache.get(item);
+  if (cached && cached.cacheKey === cacheKey) {
+    return cached.comparables;
+  }
+
+  const preparedQuestion = questionText ? prepareComparableText(questionText) : null;
+  const comparables = [];
+  if (preparedQuestion?.normalized) {
+    comparables.push(preparedQuestion);
+  }
+
+  for (const keyword of keywordTexts) {
+    const preparedKeyword = prepareComparableText(keyword);
+    if (!preparedKeyword.normalized) continue;
+    if (preparedQuestion && preparedKeyword.normalized === preparedQuestion.normalized) continue;
+    if (!isSpecificKeywordComparable(preparedKeyword, preparedQuestion)) continue;
+    comparables.push(preparedKeyword);
+  }
+
+  preparedEntryCache.set(item, { cacheKey, comparables });
+  return comparables;
 }
 
 export function findBestAnswer(question, entries = [], options = {}) {
@@ -182,12 +244,10 @@ export function findBestAnswer(question, entries = [], options = {}) {
 
   for (const item of entries) {
     if (!isApprovedKnowledgeEntry(item)) continue;
-    const candidates = getEntryComparablePhrases(item);
-    if (!candidates.length) continue;
-    const normalizedCandidates = [];
-    for (const candidate of candidates) {
-      const normalized = normalizeText(candidate);
-      if (normalized === normalizedQuestion) {
+    const comparables = getPreparedEntryComparables(item);
+    if (!comparables.length) continue;
+    for (const candidate of comparables) {
+      if (candidate.normalized === normalizedQuestion) {
         return {
           status: 'matched',
           answer: item.answer,
@@ -196,11 +256,8 @@ export function findBestAnswer(question, entries = [], options = {}) {
           question,
         };
       }
-      if (normalized) normalizedCandidates.push(normalized);
     }
-    if (normalizedCandidates.length) {
-      preparedEntries.push({ item, normalizedCandidates });
-    }
+    preparedEntries.push({ item, comparables });
   }
 
   const highThreshold = options.highThreshold ?? 0.62;
@@ -208,15 +265,11 @@ export function findBestAnswer(question, entries = [], options = {}) {
   let bestMatch = null;
   let bestScore = 0;
 
-  for (const { item, normalizedCandidates } of preparedEntries) {
+  for (const { item, comparables } of preparedEntries) {
     let entryBest = 0;
     const minNeeded = Math.max(mediumThreshold, bestScore);
-    for (const candidate of normalizedCandidates) {
-      const score = scorePreparedPair(
-        queryPrepared,
-        prepareComparableFromNormalized(candidate),
-        minNeeded,
-      );
+    for (const candidate of comparables) {
+      const score = scorePreparedPair(queryPrepared, candidate, minNeeded);
       if (score > entryBest) entryBest = score;
     }
     if (entryBest > bestScore) {

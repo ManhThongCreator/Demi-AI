@@ -28,18 +28,17 @@ import {
   saveLearnedKnowledgeRecord,
 } from '../../infrastructure/database/repositories.js';
 import {
-  clearLearnedKnowledge,
   clearLearningHistory,
+  clearUnknownQuestions,
   createLearningSnapshot,
   deleteLearningHistoryEntry,
-  loadLearnedKnowledge,
   loadLearningHistory,
   loadLearningSettings,
   loadUnknownQuestions,
   recordLearningHistory,
   restoreLearningSnapshot,
-  saveLearnedKnowledge,
   saveLearningSettings,
+  validateLearningRestoreSnapshot,
 } from '../../utils/chatStorage.js';
 import {
   findNearDuplicateKnowledge,
@@ -311,17 +310,18 @@ const LearningManager = memo(function LearningManager({
   const [pageRevision, setPageRevision] = useState(0);
   const pageRequestRef = useRef(0);
   const mountedRef = useRef(true);
+  const mutationInFlightRef = useRef(false);
   const searchDebounceRef = useRef(null);
   const localSearchInputRef = useRef(null);
   const activeSearchInputRef = searchInputRef || localSearchInputRef;
-  const legacyItemKeysRef = useRef(new WeakMap());
-  const legacyItemKeySequenceRef = useRef(0);
-  const getLegacyItemKey = (item, prefix) => {
+  const itemKeysRef = useRef(new WeakMap());
+  const itemKeySequenceRef = useRef(0);
+  const getStableItemKey = (item, prefix) => {
     if (!item || typeof item !== 'object') return `${prefix}-${String(item)}`;
-    let key = legacyItemKeysRef.current.get(item);
+    let key = itemKeysRef.current.get(item);
     if (!key) {
-      key = `${prefix}-${++legacyItemKeySequenceRef.current}`;
-      legacyItemKeysRef.current.set(item, key);
+      key = `${prefix}-${++itemKeySequenceRef.current}`;
+      itemKeysRef.current.set(item, key);
     }
     return key;
   };
@@ -551,32 +551,64 @@ const LearningManager = memo(function LearningManager({
     setShowEditPreview((prev) => !prev);
   }, []);
 
-  const saveEdit = useCallback(async () => {
-    if (!question.trim() || !answer.trim()) return;
+  const runMutation = useCallback((action, afterSuccess) => {
+    if (mutationInFlightRef.current) return Promise.resolve(undefined);
+    mutationInFlightRef.current = true;
+    let isAsync = false;
+    try {
+      const result = action();
+      if (result && typeof result.then === 'function') {
+        isAsync = true;
+        return Promise.resolve(result)
+          .then((awaited) => {
+            if (mountedRef.current) afterSuccess?.(awaited);
+            return awaited;
+          })
+          .finally(() => {
+            mutationInFlightRef.current = false;
+          });
+      }
+      if (mountedRef.current) afterSuccess?.(result);
+      return Promise.resolve(result);
+    } finally {
+      if (!isAsync) {
+        mutationInFlightRef.current = false;
+      }
+    }
+  }, []);
 
-    const saved = await onEdit(editing, {
-      question: question.trim(),
-      answer: answer.trim(),
+  const saveEdit = useCallback(() => {
+    if (!question.trim() || !answer.trim()) return Promise.resolve();
+    return runMutation(
+      () => onEdit(editing, {
+        question: question.trim(),
+        answer: answer.trim(),
+      }),
+      (saved) => {
+        if (saved === false) return;
+        setEditing(null);
+        refreshActivePage();
+      },
+    );
+  }, [question, answer, onEdit, editing, refreshActivePage, runMutation]);
+
+  const deleteItem = useCallback((id) => {
+    if (mutationInFlightRef.current) return Promise.resolve();
+    if (!window.confirm('Xóa kiến thức này?')) return Promise.resolve();
+    return runMutation(() => onDelete(id), () => {
+      refreshActivePage();
     });
+  }, [onDelete, refreshActivePage, runMutation]);
 
-    if (saved === false || !mountedRef.current) return;
-    setEditing(null);
-    refreshActivePage();
-  }, [question, answer, onEdit, editing, refreshActivePage]);
-
-  const deleteItem = useCallback(async (id) => {
-    if (window.confirm('Xóa kiến thức này?')) {
-      await onDelete(id);
-      refreshActivePage();
+  const clearAll = useCallback(() => {
+    if (mutationInFlightRef.current) return Promise.resolve();
+    if (!window.confirm('Xóa toàn bộ kiến thức đã học và câu hỏi chưa biết? Lịch sử học được giữ lại để có thể xem và khôi phục.')) {
+      return Promise.resolve();
     }
-  }, [onDelete, refreshActivePage]);
-
-  const clearAll = useCallback(async () => {
-    if (window.confirm('Xóa toàn bộ kiến thức đã học và câu hỏi chưa biết? Lịch sử học được giữ lại để có thể xem và khôi phục.')) {
-      await onClearAll();
+    return runMutation(() => onClearAll(), () => {
       refreshActivePage();
-    }
-  }, [onClearAll, refreshActivePage]);
+    });
+  }, [onClearAll, refreshActivePage, runMutation]);
 
   const removeEmbeddingModel = useCallback(async () => {
     if (window.confirm('Gỡ mô hình embedding và chỉ mục vector pretrained? Kiến thức của bạn vẫn được giữ nguyên.')) {
@@ -609,20 +641,31 @@ const LearningManager = memo(function LearningManager({
     }
   }, [onLoadVersions, versionRecords]);
 
-  const handleRestoreVersionItem = useCallback(async (recordId, version) => {
-    if (!onRestoreVersion) return;
+  const handleRestoreVersionItem = useCallback((recordId, version) => {
+    if (!onRestoreVersion || mutationInFlightRef.current) return Promise.resolve();
     if (!window.confirm('Khôi phục nội dung này thành một phiên bản mới? Các phiên bản hiện có vẫn được giữ lại.')) {
-      return;
+      return Promise.resolve();
     }
-    const restored = await onRestoreVersion(version);
-    if (!restored || !mountedRef.current) return;
-    if (onLoadVersions) {
-      const nextVersions = await onLoadVersions(recordId);
-      if (!mountedRef.current) return;
-      setVersionRecords((current) => ({ ...current, [recordId]: nextVersions }));
-    }
-    refreshActivePage();
-  }, [onRestoreVersion, onLoadVersions, refreshActivePage]);
+    setVersionErrors((current) => ({ ...current, [recordId]: '' }));
+    return runMutation(async () => {
+      try {
+        const restored = await onRestoreVersion(version);
+        if (!restored || !mountedRef.current) return;
+        if (onLoadVersions) {
+          const nextVersions = await onLoadVersions(recordId);
+          if (!mountedRef.current) return;
+          setVersionRecords((current) => ({ ...current, [recordId]: nextVersions }));
+        }
+        refreshActivePage();
+      } catch (error) {
+        if (!mountedRef.current) return;
+        setVersionErrors((current) => ({
+          ...current,
+          [recordId]: formatErrorMessage(error, 'Không thể khôi phục phiên bản.'),
+        }));
+      }
+    });
+  }, [onRestoreVersion, onLoadVersions, refreshActivePage, runMutation]);
 
   const handleResolveReviewProposal = useCallback(async (proposalId, decision) => {
     const resolved = await onResolveReview?.(proposalId, decision);
@@ -632,12 +675,13 @@ const LearningManager = memo(function LearningManager({
     return resolved;
   }, [onResolveReview, refreshActivePage]);
 
-  const handleRestoreHistorySnapshot = useCallback(async (beforeSnapshot) => {
-    if (window.confirm('Khôi phục trạng thái kiến thức trước thay đổi này?')) {
-      await onRestore(beforeSnapshot);
+  const handleRestoreHistorySnapshot = useCallback((beforeSnapshot) => {
+    if (mutationInFlightRef.current) return Promise.resolve();
+    if (!window.confirm('Khôi phục trạng thái kiến thức trước thay đổi này?')) return Promise.resolve();
+    return runMutation(() => onRestore(beforeSnapshot), () => {
       refreshActivePage();
-    }
-  }, [onRestore, refreshActivePage]);
+    });
+  }, [onRestore, refreshActivePage, runMutation]);
 
   const handleDeleteHistoryItem = useCallback((index) => {
     if (window.confirm('Xóa mục lịch sử này? Dữ liệu kiến thức hiện tại không bị ảnh hưởng.')) {
@@ -1063,7 +1107,7 @@ const LearningManager = memo(function LearningManager({
               {unknown.length ? (
                 unknown.map((item) => (
                   <UnknownQuestionCard
-                    key={getLegacyItemKey(item, 'unknown')}
+                    key={getStableItemKey(item, 'unknown')}
                     item={item}
                   />
                 ))
@@ -1090,7 +1134,7 @@ const LearningManager = memo(function LearningManager({
               {history.length ? (
                 history.map((item, index) => (
                   <HistoryItemCard
-                    key={getLegacyItemKey(item, 'history')}
+                    key={getStableItemKey(item, 'history')}
                     item={item}
                     index={index}
                     onDeleteHistoryItem={handleDeleteHistoryItem}
@@ -1158,7 +1202,7 @@ function getStoredLearningCount() {
   return Number.isSafeInteger(count) && count >= 0 ? count : 0;
 }
 
-const DERIVED_MIRROR_FIELDS = [
+const COMPACT_SNAPSHOT_IGNORED_FIELDS = [
   'normalizedQuestion',
   'normalizedAliases',
   'vectorKeys',
@@ -1166,28 +1210,20 @@ const DERIVED_MIRROR_FIELDS = [
   'pretrainedEmbedding',
 ];
 
-function toLearnedMirrorEntries(records = []) {
-  return records.map((record) => stripDerivedRecordFields(record, DERIVED_MIRROR_FIELDS));
+function toCompactSnapshotEntries(records = []) {
+  return records.map((record) => stripDerivedRecordFields(record, COMPACT_SNAPSHOT_IGNORED_FIELDS));
 }
 
 async function createAuthoritativeLearningSnapshot() {
-  const fallback = createLearningSnapshot();
+  const baseSnapshot = createLearningSnapshot();
   try {
     const records = await getAllLearnedKnowledge();
     return {
-      ...fallback,
-      learned: toLearnedMirrorEntries(records),
+      ...baseSnapshot,
+      learned: toCompactSnapshotEntries(records),
     };
   } catch {
-    return fallback;
-  }
-}
-
-async function readAuthoritativeLearnedMirror(buildFallback) {
-  try {
-    return toLearnedMirrorEntries(await getAllLearnedKnowledge());
-  } catch {
-    return buildFallback();
+    return baseSnapshot;
   }
 }
 
@@ -1235,12 +1271,11 @@ export function useLearningManagement({ appendBotReply, clearExportReview }) {
     setLearningCount(getStoredLearningCount());
   }, [refreshLearnedKnowledge, refreshReviewProposals]);
 
-  const commitLearningMirrorAndHistory = useCallback(async ({ action, id, question, before, mirrorEntries }) => {
-    const legacyMirrorSaved = saveLearnedKnowledge(mirrorEntries);
+  const commitLearningHistoryAndRefresh = useCallback(async ({ action, id, question, before }) => {
     await refreshLearnedKnowledge();
     const historySaved = recordLearningHistory({ action, id, question, before });
     setLearningHistory(loadLearningHistory());
-    return { legacyMirrorSaved, historySaved };
+    return { historySaved };
   }, [refreshLearnedKnowledge]);
 
   const incrementPersistedLearningCount = useCallback(() => {
@@ -1276,9 +1311,14 @@ export function useLearningManagement({ appendBotReply, clearExportReview }) {
 
     if (result.reviewRequired) {
       try {
+        const { id: _proposalId, targetId: _targetId, ...proposalFields } = result.entry;
         await createLearnedKnowledgeReviewProposal({
           recordId: result.duplicate.id,
-          proposedRecord: result.entry,
+          proposedRecord: {
+            ...proposalFields,
+            id: result.duplicate.id,
+            source: 'learned',
+          },
           similarity: result.similarity,
         });
         await refreshReviewProposals();
@@ -1297,21 +1337,15 @@ export function useLearningManagement({ appendBotReply, clearExportReview }) {
       return;
     }
 
-    const mirrorEntries = await readAuthoritativeLearnedMirror(() => {
-      const legacyLearned = loadLearnedKnowledge();
-      return [result.entry, ...legacyLearned.filter((item) => item.id !== result.entry.id)];
-    });
-    const { legacyMirrorSaved, historySaved } = await commitLearningMirrorAndHistory({
+    const { historySaved } = await commitLearningHistoryAndRefresh({
       action: 'learn',
       id: result.entry.id,
       question: result.entry.question,
       before,
-      mirrorEntries,
     });
     const countSaved = incrementPersistedLearningCount();
     const successMessage = 'Đã học câu hỏi mới thành công! Kiến thức được sử dụng ngay.';
     const persistenceWarnings = [];
-    if (!legacyMirrorSaved) persistenceWarnings.push('bản sao tương thích localStorage chưa cập nhật');
     if (!historySaved) persistenceWarnings.push('không lưu được lịch sử thao tác');
     if (!countSaved) persistenceWarnings.push('không lưu được bộ đếm lượt học');
     appendBotReply(
@@ -1319,7 +1353,7 @@ export function useLearningManagement({ appendBotReply, clearExportReview }) {
         ? `${successMessage} Lưu ý: ${persistenceWarnings.join(' và ')}.`
         : successMessage
     );
-  }, [appendBotReply, commitLearningMirrorAndHistory, incrementPersistedLearningCount, refreshReviewProposals]);
+  }, [appendBotReply, commitLearningHistoryAndRefresh, incrementPersistedLearningCount, refreshReviewProposals]);
 
   const handleResolveReviewProposal = useCallback(async (proposalId, decision) => {
     const before = decision === 'accept' ? await createAuthoritativeLearningSnapshot() : null;
@@ -1339,26 +1373,24 @@ export function useLearningManagement({ appendBotReply, clearExportReview }) {
         return false;
       }
 
-      const nextLearned = toLearnedMirrorEntries(await getAllLearnedKnowledge());
-      const { legacyMirrorSaved, historySaved } = await commitLearningMirrorAndHistory({
+      const { historySaved } = await commitLearningHistoryAndRefresh({
         action: 'update',
         id: result.record.id,
         question: result.record.question,
         before,
-        mirrorEntries: nextLearned,
       });
       const countSaved = incrementPersistedLearningCount();
       appendBotReply(
-        legacyMirrorSaved && historySaved && countSaved
+        historySaved && countSaved
           ? 'Đã chấp thuận đề xuất. Phiên bản cũ vẫn được giữ trong lịch sử.'
-          : 'Đã chấp thuận và lưu phiên bản mới. Một bản sao tương thích, bộ đếm lượt học hoặc lịch sử thao tác chưa được cập nhật.'
+          : 'Đã chấp thuận và lưu phiên bản mới. Bộ đếm lượt học hoặc lịch sử thao tác chưa được cập nhật.'
       );
       return true;
     } catch (error) {
       appendBotReply(`Không thể xử lý đề xuất: ${formatErrorMessage(error)}`);
       return false;
     }
-  }, [appendBotReply, commitLearningMirrorAndHistory, incrementPersistedLearningCount, refreshReviewProposals]);
+  }, [appendBotReply, commitLearningHistoryAndRefresh, incrementPersistedLearningCount, refreshReviewProposals]);
 
   const handleRestoreLearnedVersion = useCallback(async (version) => {
     const before = await createAuthoritativeLearningSnapshot();
@@ -1369,40 +1401,42 @@ export function useLearningManagement({ appendBotReply, clearExportReview }) {
         status: 'approved',
         updatedAt: new Date().toISOString(),
       });
-      const nextLearned = toLearnedMirrorEntries(await getAllLearnedKnowledge());
-      const { legacyMirrorSaved, historySaved } = await commitLearningMirrorAndHistory({
+      const { historySaved } = await commitLearningHistoryAndRefresh({
         action: 'restore',
         id: version.recordId,
         question: version.content.question,
         before,
-        mirrorEntries: nextLearned,
       });
-      if (!legacyMirrorSaved || !historySaved) {
-        appendBotReply('Đã khôi phục thành phiên bản mới; một bản sao tương thích hoặc lịch sử thao tác chưa được cập nhật.');
+      if (!historySaved) {
+        appendBotReply('Đã khôi phục thành phiên bản mới; lịch sử thao tác chưa được cập nhật.');
       }
       return true;
     } catch (error) {
       appendBotReply(`Không thể khôi phục phiên bản: ${formatErrorMessage(error)}`);
       return false;
     }
-  }, [appendBotReply, commitLearningMirrorAndHistory]);
+  }, [appendBotReply, commitLearningHistoryAndRefresh]);
 
   const handleRestoreLearning = useCallback(async (snapshot) => {
-    const before = await createAuthoritativeLearningSnapshot();
-    if (!restoreLearningSnapshot(snapshot)) {
+    if (!validateLearningRestoreSnapshot(snapshot)) {
       appendBotReply('Không thể khôi phục dữ liệu học.');
       return;
     }
-
-    const restoredLearned = loadLearnedKnowledge();
+    const before = await createAuthoritativeLearningSnapshot();
     try {
-      await replaceAllLearnedKnowledge(restoredLearned);
+      await replaceAllLearnedKnowledge(snapshot.learned);
     } catch (error) {
-      appendBotReply(`Khôi phục localStorage thành công nhưng không đồng bộ được IndexedDB: ${formatErrorMessage(error)}`);
+      appendBotReply(`Không thể khôi phục kho kiến thức trong IndexedDB: ${formatErrorMessage(error)}`);
       return;
     }
+
+    const localRestored = restoreLearningSnapshot(snapshot);
     await refreshLearnedKnowledge();
     setUnknownQuestions(loadUnknownQuestions());
+    if (!localRestored) {
+      appendBotReply('Đã khôi phục kho kiến thức trong IndexedDB nhưng không cập nhật được lịch sử/câu hỏi chưa biết trong localStorage.');
+      return;
+    }
     recordLearningHistory({
       action: 'restore',
       question: 'Khôi phục bản sao lưu học tập',
@@ -1439,9 +1473,16 @@ export function useLearningManagement({ appendBotReply, clearExportReview }) {
       return false;
     }
 
-    const updatedEntry = await getLearnedKnowledgeRecord(id);
-    if (!updatedEntry) return false;
-    const candidates = await getLearnedKnowledgeCandidates(question);
+    let updatedEntry;
+    let candidates;
+    try {
+      updatedEntry = await getLearnedKnowledgeRecord(id);
+      if (!updatedEntry) return false;
+      candidates = await getLearnedKnowledgeCandidates(question);
+    } catch (error) {
+      appendBotReply(`Không thể đọc dữ liệu kiến thức để chỉnh sửa: ${formatErrorMessage(error)}`);
+      return false;
+    }
     const duplicate = findNearDuplicateKnowledge(question, candidates, { excludeId: id })?.item;
     if (duplicate) {
       appendBotReply(`Câu hỏi này gần trùng với kiến thức “${duplicate.question}”. Hãy chỉnh sửa mục đã có để tránh tạo hai câu trả lời cạnh tranh.`);
@@ -1462,23 +1503,15 @@ export function useLearningManagement({ appendBotReply, clearExportReview }) {
       appendBotReply(`Không lưu được thay đổi vào IndexedDB: ${formatErrorMessage(error)}`);
       return false;
     }
-    const nextLearned = await readAuthoritativeLearnedMirror(() => {
-      const legacyLearned = loadLearnedKnowledge();
-      return legacyLearned.some((item) => item.id === id)
-        ? legacyLearned.map((item) => item.id === id ? nextEntry : item)
-        : [...legacyLearned, nextEntry];
-    });
-    const { legacyMirrorSaved, historySaved } = await commitLearningMirrorAndHistory({
+    const { historySaved } = await commitLearningHistoryAndRefresh({
       action: 'edit',
       id,
       question,
       before,
-      mirrorEntries: nextLearned,
     });
-    if (!legacyMirrorSaved) appendBotReply('Đã lưu kiến thức trong IndexedDB nhưng bản sao tương thích localStorage chưa cập nhật.');
     if (!historySaved) appendBotReply('Đã lưu kiến thức nhưng không ghi được lịch sử thao tác.');
     return true;
-  }, [appendBotReply, commitLearningMirrorAndHistory]);
+  }, [appendBotReply, commitLearningHistoryAndRefresh]);
 
   const handleDeleteLearned = useCallback(async (id) => {
     const item = (await getLearnedKnowledgeRecord(id).catch(() => null))
@@ -1492,19 +1525,14 @@ export function useLearningManagement({ appendBotReply, clearExportReview }) {
       return;
     }
 
-    const remainingLearned = await readAuthoritativeLearnedMirror(
-      () => loadLearnedKnowledge().filter((entry) => entry.id !== id)
-    );
-    const { legacyMirrorSaved, historySaved } = await commitLearningMirrorAndHistory({
+    const { historySaved } = await commitLearningHistoryAndRefresh({
       action: 'delete',
       id,
       question: item?.question,
       before,
-      mirrorEntries: remainingLearned,
     });
-    if (!legacyMirrorSaved) appendBotReply('Đã xóa kiến thức trong IndexedDB nhưng bản sao tương thích localStorage chưa cập nhật.');
     if (!historySaved) appendBotReply('Đã xóa kiến thức nhưng không ghi được lịch sử thao tác.');
-  }, [appendBotReply, commitLearningMirrorAndHistory]);
+  }, [appendBotReply, commitLearningHistoryAndRefresh]);
 
   const handleClearLearned = useCallback(async () => {
     const before = await createAuthoritativeLearningSnapshot();
@@ -1515,7 +1543,7 @@ export function useLearningManagement({ appendBotReply, clearExportReview }) {
       return;
     }
 
-    clearLearnedKnowledge();
+    clearUnknownQuestions();
     setLearnedKnowledge([]);
     setLearnedTotal(0);
     setUnknownQuestions([]);

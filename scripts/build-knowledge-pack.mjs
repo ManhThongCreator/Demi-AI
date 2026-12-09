@@ -36,7 +36,7 @@ export function validatePackRecords(records, packId = '') {
 
     const maxRawIdLength = packId ? 159 - packId.length : 160;
     if (!id || id.length > maxRawIdLength || ids.has(id)) {
-      throw new Error(`ID bản ghi ${index + 1} bị thiếu hoặc trùng: "${id}".`);
+      throw new Error(`ID bản ghi ${index + 1} bị thiếu, quá dài hoặc trùng: "${id}".`);
     }
     if (!title || !content) {
       throw new Error(`Bản ghi "${id}" cần title/question và content/answer.`);

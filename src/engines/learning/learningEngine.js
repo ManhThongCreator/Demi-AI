@@ -1,5 +1,6 @@
 import { calculateSimilarity } from '../retrieval/chatbotEngine.js';
 import {
+  extractKeywords,
   normalizeRecordKeywords,
   validateKnowledgeQuestionAndAnswer,
 } from '../../utils/textNormalization.js';
@@ -9,6 +10,7 @@ export const LEARN_DUPLICATE_THRESHOLD = 0.58;
 /**
  * @typedef {{
  *   id: string,
+ *   targetId?: string,
  *   question: string,
  *   answer: string,
  *   keywords?: string[],
@@ -19,6 +21,10 @@ export const LEARN_DUPLICATE_THRESHOLD = 0.58;
  *   [key: string]: unknown,
  * }} LearnedKnowledgeEntry
  */
+
+function createLearnedRecordId(prefix = 'learn') {
+  return `${prefix}_${globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`}`;
+}
 
 /**
  * @param {string} payload
@@ -51,10 +57,11 @@ export function findNearDuplicateKnowledge(
   candidates = [],
   { excludeId = null, threshold = LEARN_DUPLICATE_THRESHOLD } = {}
 ) {
+  const list = Array.isArray(candidates) ? candidates : [];
   let bestMatch = null;
   let bestSimilarity = 0;
 
-  for (const item of candidates) {
+  for (const item of list) {
     if (!item?.question || (excludeId !== null && item.id === excludeId)) continue;
     const similarity = calculateSimilarity(question, item.question);
     if (similarity >= threshold && similarity > bestSimilarity) {
@@ -84,6 +91,11 @@ export function learnFromCommand(payload, existing = []) {
   const now = new Date().toISOString();
 
   if (match) {
+    const existingKeywords = Array.isArray(match.item.keywords) ? match.item.keywords : [];
+    const mergedKeywords = normalizeRecordKeywords(
+      [...existingKeywords, ...extractKeywords(question)],
+      { fallbackText: question },
+    );
     return {
       ok: true,
       updated: false,
@@ -91,11 +103,14 @@ export function learnFromCommand(payload, existing = []) {
       duplicate: match.item,
       similarity: match.similarity,
       entry: {
-        ...match.item,
+        id: createLearnedRecordId('learn_review'),
+        targetId: typeof match.item.id === 'string' ? match.item.id : String(match.item.id ?? ''),
         question,
         answer,
-        keywords: normalizeRecordKeywords([], { fallbackText: question }),
+        keywords: mergedKeywords,
         status: 'pending_review',
+        source: typeof match.item.source === 'string' ? match.item.source : 'user_learning',
+        createdAt: typeof match.item.createdAt === 'string' ? match.item.createdAt : now,
         updatedAt: now,
       },
     };
@@ -106,7 +121,7 @@ export function learnFromCommand(payload, existing = []) {
     updated: false,
     reviewRequired: false,
     entry: {
-      id: `learn_${globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`}`,
+      id: createLearnedRecordId('learn'),
       question,
       answer,
       keywords: normalizeRecordKeywords([], { fallbackText: question }),

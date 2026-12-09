@@ -751,7 +751,7 @@ try {
     await new Promise((resolve, reject) => {
       const request = globalThis.indexedDB.open(databaseModule.KNOWLEDGE_DB_NAME, 1);
       request.onupgradeneeded = () => {
-        const store = request.result.createObjectStore(databaseModule.KNOWLEDGE_STORE, {
+        const store = request.result.createObjectStore('knowledge', {
           keyPath: ['source', 'id'],
         });
         store.createIndex('source', 'source', { unique: false });
@@ -782,47 +782,44 @@ try {
     });
 
     const upgradedDatabase = await databaseModule.openKnowledgeDatabase();
-    if (upgradedDatabase.version !== 15) {
-      throw new Error(`Expected database version 15, received ${upgradedDatabase.version}.`);
+    if (upgradedDatabase.version !== 16) {
+      throw new Error(`Expected database version 16, received ${upgradedDatabase.version}.`);
     }
-    const upgradedRecord = (await databaseModule.searchKnowledgeCandidates(
-      'Legacy knowledge in native IndexedDB?'
-    )).find((record) => record.id === 'real-browser-legacy');
-    if (!upgradedRecord) throw new Error('Legacy record was lost during the native database upgrade.');
-    const baselineVersions = await databaseModule.getKnowledgeVersions(
-      'real-browser-legacy',
-      { source: 'learned' }
-    );
-    if (baselineVersions.length !== 1) {
-      throw new Error('Native upgrade did not retain the legacy record version.');
+    for (const deprecatedStore of ['knowledge', 'knowledgeVersions', 'knowledgeReviews']) {
+      if (upgradedDatabase.objectStoreNames.contains(deprecatedStore)) {
+        throw new Error(`Deprecated store "${deprecatedStore}" was not removed during v16 upgrade.`);
+      }
+    }
+    const upgradedCutoverStatus = await databaseModule.getGenerationCutoverStatus({ verifyChecksum: true });
+    if (upgradedCutoverStatus.cutover?.mode !== 'generation' || !upgradedCutoverStatus.activeHealth?.ok) {
+      throw new Error('Generation cutover status was not initialized cleanly on v16 upgrade.');
     }
 
     // Exercise the cross-tab write fence with two independent native IndexedDB connections.
     const barrierDatabase = await databaseModule.openKnowledgeDatabase();
     const secondConnectionRequest = globalThis.indexedDB.open(
       databaseModule.KNOWLEDGE_DB_NAME,
-      databaseModule.KNOWLEDGE_DB_VERSION || 15
+      databaseModule.KNOWLEDGE_DB_VERSION || 16
     );
     const secondConnection = await new Promise((resolve, reject) => {
       secondConnectionRequest.onsuccess = () => resolve(secondConnectionRequest.result);
       secondConnectionRequest.onerror = () => reject(secondConnectionRequest.error);
     });
     const barrierToken = await barrierModule.acquireLegacyKnowledgeWriteBarrier(barrierDatabase);
+    const activeConfig = await databaseModule.getGenerationCutoverConfig(secondConnection);
+    const secondGenRepo = new generationModule.GenerationKnowledgeRepository(
+      secondConnection,
+      activeConfig.activeGenerationId,
+      { allowActiveWrites: true }
+    );
     let nativeWriterBlocked = false;
     try {
-      const blockedTransaction = barrierModule.createLegacyKnowledgeWriteTransaction(
-        secondConnection,
-        [databaseModule.KNOWLEDGE_STORE]
-      );
-      const blockedDone = databaseModule.transactionResult(blockedTransaction);
-      blockedTransaction.objectStore(databaseModule.KNOWLEDGE_STORE).put({
-        id: 'native-barrier-blocked',
-        source: 'learned',
-        question: 'Native barrier should block this write?',
-        answer: 'A held migration lease must reject the writer.',
-      });
       try {
-        await blockedDone;
+        await secondGenRepo.putRecord({
+          id: 'native-barrier-blocked',
+          question: 'Native barrier should block this write?',
+          answer: 'A held migration lease must reject the writer.',
+        }, { source: 'learned' });
       } catch (error) {
         nativeWriterBlocked = /writes are paused/i.test(error?.message || '');
       }
@@ -833,15 +830,16 @@ try {
     if (!nativeWriterBlocked) {
       throw new Error('A second native IndexedDB connection bypassed the durable migration barrier.');
     }
-    const revisionBeforeNativeWrite = await barrierModule.getLegacyKnowledgeWriteRevision(barrierDatabase);
     await databaseModule.putKnowledgeRecord({
-      id: 'native-barrier-revision',
-      question: 'Native barrier revision should advance?',
-      answer: 'A successful write and its revision must commit together.',
+      id: 'native-post-barrier-write',
+      question: 'Generation write resumes after barrier release?',
+      answer: 'Generation writes must succeed cleanly after barrier release.',
     }, { source: 'learned' });
-    const revisionAfterNativeWrite = await barrierModule.getLegacyKnowledgeWriteRevision(barrierDatabase);
-    if (revisionAfterNativeWrite !== revisionBeforeNativeWrite + 1) {
-      throw new Error('Native IndexedDB legacy write did not advance its source revision exactly once.');
+    const postBarrierMatches = await databaseModule.searchKnowledgeCandidates(
+      'Generation write resumes after barrier release?'
+    );
+    if (!postBarrierMatches.some((record) => record.id === 'native-post-barrier-write')) {
+      throw new Error('Native IndexedDB Generation write failed after barrier release.');
     }
 
     // A stale embedding snapshot must not replace a newer record's user content.
@@ -875,10 +873,10 @@ try {
       throw new Error('Native IndexedDB stale embedding snapshot overwrote a newer record.');
     }
 
-    // Compatibility metadata APIs must not mutate barrier or generation pointers.
+    // Lifecycle metadata APIs must not mutate barrier or generation pointers.
     for (const reservedKey of [
       barrierModule.LEGACY_KNOWLEDGE_WRITE_BARRIER_KEY,
-      barrierModule.LEGACY_KNOWLEDGE_WRITE_REVISION_KEY,
+      barrierModule.GENERATION_CUTOVER_KEY,
       'knowledge:active-generation',
     ]) {
       let rejected = false;
@@ -891,12 +889,12 @@ try {
     }
 
     const storage = globalThis.window.localStorage;
-    const previousLegacyValue = JSON.stringify([{
-      id: 'real-browser-current',
-      question: 'Current native data?',
-      answer: 'Preserve this on a failed commit.',
-    }]);
-    storage.setItem(storageModule.LEARNED_KEY, previousLegacyValue);
+    storageModule.saveLearningSettings({ learningCount: 4 }, storage);
+    storage.setItem(storageModule.LEARNED_KEY, JSON.stringify([{
+      id: 'stale-mirror-entry',
+      question: 'Stale mirror?',
+      answer: 'Must be purged on restore.',
+    }]));
     await databaseModule.putKnowledgeRecord({
       id: 'real-browser-current',
       question: 'Current native data?',
@@ -911,23 +909,32 @@ try {
       keywords: ['restored'],
       status: 'approved',
     };
-    const makeBackup = () => storageModule.parseFullBackup(JSON.stringify(
-      storageModule.createFullBackup(
+    const makeBackup = (learningCount = 11) => {
+      const tempStorage = globalThis.window.localStorage;
+      const backupObj = storageModule.createFullBackup(
         bundledKnowledge,
-        storage,
-        { [storageModule.LEARNED_KEY]: [replacement] },
+        tempStorage,
+        {
+          [storageModule.LEARNED_KEY]: [replacement],
+          [storageModule.LEARNING_SETTINGS_KEY]: { learningCount },
+        },
         { versions: [], reviews: [] },
-      )
-    ));
+      );
+      return storageModule.parseFullBackup(JSON.stringify(backupObj));
+    };
 
     await backupModule.restoreFullBackupData(
-      makeBackup(),
+      makeBackup(11),
       bundledKnowledge,
       { storage }
     );
     const restored = await databaseModule.searchKnowledgeCandidates('Restored native data?');
     if (!restored.some((record) => record.id === replacement.id)) {
       throw new Error('Full restore did not commit data to native IndexedDB.');
+    }
+    if (storage.getItem(storageModule.LEARNED_KEY) !== null ||
+      storageModule.loadLearningSettings(storage).learningCount !== 11) {
+      throw new Error('Full restore did not purge deprecated mirror keys or restore active settings.');
     }
 
     const rollbackRecord = {
@@ -936,21 +943,27 @@ try {
       answer: 'Must survive an aborted native transaction.',
     };
     await databaseModule.putKnowledgeRecord(rollbackRecord, { source: 'learned' });
-    const beforeRollback = storage.getItem(storageModule.LEARNED_KEY);
+    const beforeRollback = storage.getItem(storageModule.LEARNING_SETTINGS_KEY);
     const originalPut = globalThis.IDBObjectStore.prototype.put;
+    const originalAdd = globalThis.IDBObjectStore.prototype.add;
     let injectedFailure = false;
-    globalThis.IDBObjectStore.prototype.put = function (...args) {
-      const request = originalPut.apply(this, args);
-      if (this.name === databaseModule.KNOWLEDGE_STORE && !injectedFailure) {
+    const abortOnRecordWrite = function (request) {
+      if (this.name === generationModule.GENERATION_STORE_NAMES.records && !injectedFailure) {
         injectedFailure = true;
         queueMicrotask(() => this.transaction.abort());
       }
       return request;
     };
+    globalThis.IDBObjectStore.prototype.put = function (...args) {
+      return abortOnRecordWrite.call(this, originalPut.apply(this, args));
+    };
+    globalThis.IDBObjectStore.prototype.add = function (...args) {
+      return abortOnRecordWrite.call(this, originalAdd.apply(this, args));
+    };
     let restoreRejected = false;
     try {
       await backupModule.restoreFullBackupData(
-        makeBackup(),
+        makeBackup(99),
         bundledKnowledge,
         { storage }
       );
@@ -958,11 +971,12 @@ try {
       restoreRejected = true;
     } finally {
       globalThis.IDBObjectStore.prototype.put = originalPut;
+      globalThis.IDBObjectStore.prototype.add = originalAdd;
     }
     if (!restoreRejected || !injectedFailure) {
       throw new Error('Native transaction abort did not reject the restore.');
     }
-    if (storage.getItem(storageModule.LEARNED_KEY) !== beforeRollback) {
+    if (storage.getItem(storageModule.LEARNING_SETTINGS_KEY) !== beforeRollback) {
       throw new Error('localStorage did not roll back after the native transaction abort.');
     }
     const retained = await databaseModule.searchKnowledgeCandidates(rollbackRecord.question);
@@ -970,40 +984,33 @@ try {
       throw new Error('Native transaction abort changed active IndexedDB data.');
     }
 
-    const cutoverFirst = await databaseModule.enableGenerationCutover({ dualWriteLegacy: true });
-    if (cutoverFirst.cutover?.mode !== 'generation' || !cutoverFirst.cutover?.activeGenerationId) {
-      throw new Error('Failed to activate native browser generation cutover.');
+    const cutoverFirst = await databaseModule.enableGenerationCutover({ verifyChecksum: true });
+    if (cutoverFirst.cutover?.mode !== 'generation' || !cutoverFirst.cutover?.activeGenerationId || !cutoverFirst.health?.ok) {
+      throw new Error('Failed to activate native browser generation snapshot.');
     }
     const firstGenId = cutoverFirst.cutover.activeGenerationId;
     await databaseModule.putKnowledgeRecord({
       id: 'native-gen-parity-1',
-      question: 'Native generation parity test?',
-      answer: 'Live dual-write matches legacy v13.',
+      question: 'Native generation snapshot test?',
+      answer: 'Generation mode stores and searches records cleanly.',
     }, { source: 'learned' });
-    const parityCheck = await databaseModule.verifyShadowParity({
-      sampleQuery: 'Native generation parity test?',
-    });
-    if (!parityCheck.inSync) {
-      throw new Error(`Native browser shadow parity drifted: ${parityCheck.diffs.join('; ')}`);
-    }
-    const cutoverSecond = await databaseModule.enableGenerationCutover({ dualWriteLegacy: true });
-    if (cutoverSecond.cutover?.activeGenerationId === firstGenId) {
-      throw new Error('Second cutover did not create a distinct active generation.');
+    const cutoverSecond = await databaseModule.enableGenerationCutover({ verifyChecksum: true });
+    if (cutoverSecond.cutover?.activeGenerationId === firstGenId || !cutoverSecond.health?.ok) {
+      throw new Error('Second cutover did not create a distinct verified active generation.');
     }
     const rolledBack = await databaseModule.rollbackActiveGeneration(firstGenId);
     if (rolledBack.activeGenerationId !== firstGenId) {
       throw new Error('Native browser generation rollback did not restore the target generation.');
     }
-    await databaseModule.disableGenerationCutover({ reason: 'browser-smoke-reset' });
 
     await databaseModule.deleteKnowledgeDatabase();
     return {
       indexedDBFactory: Object.prototype.toString.call(globalThis.indexedDB),
       generationAdapterVerified: true,
       upgradedVersion: upgradedDatabase.version,
-      legacyRecordPreserved: true,
+      legacyStoresDroppedOnUpgrade: true,
       nativeWriteBarrierVerified: true,
-      nativeRevisionTrackingVerified: true,
+      postBarrierGenerationWriteVerified: true,
       staleEmbeddingMergeRejected: true,
       reservedMetadataKeysProtected: true,
       fullRestoreCommitted: true,

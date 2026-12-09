@@ -1,4 +1,4 @@
-import { formatErrorMessage } from '../../utils/textNormalization.js';
+import { formatErrorMessage, sliceTextHeadSafe } from '../../utils/textNormalization.js';
 import { findBestAnswer } from '../../engines/retrieval/chatbotEngine.js';
 import {
   installKnowledgePack,
@@ -108,6 +108,9 @@ self.addEventListener('message', async (event) => {
     }
 
     if (type === 'install-pack') {
+      if (!(buffer instanceof ArrayBuffer || ArrayBuffer.isView(buffer)) || buffer.byteLength <= 0) {
+        throw new TypeError('Dữ liệu gói kiến thức không hợp lệ hoặc rỗng.');
+      }
       const file = new Blob([buffer]);
       const result = await installKnowledgePack({ manifest, file });
       self.postMessage({ requestId, result });
@@ -125,7 +128,7 @@ self.addEventListener('message', async (event) => {
           id: item.id,
           question: item.question || '',
           keywords: Array.isArray(item.keywords) ? item.keywords.slice(0, 12) : [],
-          answer: typeof item.answer === 'string' ? item.answer.slice(0, 2400) : '',
+          answer: typeof item.answer === 'string' ? sliceTextHeadSafe(item.answer, 2400) : '',
           source: item.source || '',
           category: item.category || item.categoryId || '',
           categoryId: item.categoryId || item.category || '',

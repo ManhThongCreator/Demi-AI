@@ -23,15 +23,15 @@ Demi là ứng dụng trợ lý AI chạy trực tiếp trong trình duyệt. �
 
 ## Tính năng nổi bật
 
-- **Tra cứu kiến thức lai (Hybrid Retrieval):** Chuẩn hóa Unicode NFC, hỗ trợ tìm kiếm không phân biệt dấu Latin, tách token Unicode, n-gram, đối chiếu alias và xếp hạng kết hợp giữa chỉ mục từ vựng (`offlineEmbedding`) và vector ngữ nghĩa pretrained.
-- **Dạy kiến thức trực tiếp (`/learn`):** Hỗ trợ thêm nhanh kiến thức qua chat, tự động chuẩn hóa từ khóa (loại trùng không phân biệt hoa/thường, giới hạn 1–30 từ khóa hợp lệ tối đa 120 ký tự mỗi từ khóa), quản lý lịch sử phiên bản và rà soát đề xuất xung đột.
+- **Tra cứu kiến thức lai (Hybrid Retrieval):** Chuẩn hóa Unicode NFC, hỗ trợ tìm kiếm không phân biệt dấu Latin, tách token Unicode, n-gram, đối chiếu alias, cache ứng viên theo `WeakMap`, Levenshtein an toàn vượt 65.535 ký tự (`Uint32Array`), lọc từ khóa quá chung chung tránh khớp giả `score: 1` và xếp hạng kết hợp giữa chỉ mục từ vựng (`offlineEmbedding`, hỗ trợ chọn top khóa theo min-heap) và vector ngữ nghĩa pretrained (có biến `generation` chống race condition khi gỡ mô hình).
+- **Dạy kiến thức trực tiếp (`/learn`):** Hỗ trợ thêm nhanh kiến thức qua chat, tự động chuẩn hóa từ khóa (loại trùng không phân biệt hoa/thường, giới hạn 1–30 từ khóa hợp lệ tối đa 120 ký tự mỗi từ khóa), tách riêng `id` đề xuất trùng lặp kèm `targetId` và gộp từ khóa cũ khi tạo đề xuất rà soát, quản lý lịch sử phiên bản và rà soát đề xuất xung đột.
 - **Xuất / Nhập `demi-knowledge.json` an toàn:**
   - Tự động phát hiện xung đột nội dung giữa kiến thức mới học và kho hiện có.
   - Hỗ trợ đầy đủ 4 hướng xử lý cho từng mục xung đột: **Thay thế bản ghi cũ** (giữ mã ID cũ, ghi đè nội dung mới và tùy chọn xóa hoàn toàn bản ghi cũ ở cả tệp JSON xuất ra lẫn kho cục bộ), **Giữ riêng thành bản ghi mới**, **Giữ bản ghi cũ**, hoặc **Bỏ qua**.
   - Hiển thị thông báo trạng thái động theo từng nhóm hành động người dùng đang chọn.
   - Tự động ký và kiểm tra tính toàn vẹn bằng **SHA-256** (`checksum`), kèm xác thực metadata xử lý xung đột (`demiResolution`) và ràng buộc trường dữ liệu khi nhập lại.
-- **Sao lưu & Gói kiến thức mở rộng:** Hỗ trợ sao lưu/khôi phục toàn bộ dữ liệu dạng JSON hoặc NDJSON có staging và rollback nguyên tử; hỗ trợ tạo và cài đặt gói kiến thức kèm kiểm tra manifest, checksum và giấy phép.
-- **Mô hình ngôn ngữ trên thiết bị (On-device LLM):** Tích hợp tùy chọn `onnx-community/Qwen2.5-0.5B-Instruct` qua `@huggingface/transformers`, chạy độc lập trong Web Worker với WebGPU (`q4f16`) hoặc WASM (`q4`), hỗ trợ streaming, dừng sinh phản hồi và tự động giải phóng bộ nhớ sau 5 phút không hoạt động.
+- **Sao lưu & Gói kiến thức mở rộng:** Hỗ trợ sao lưu/khôi phục toàn bộ dữ liệu dạng JSON hoặc NDJSON có staging, khóa chống bấm đúp, dọn trạng thái xác nhận ngay khi commit xong và rollback nguyên tử; hỗ trợ tạo và cài đặt gói kiến thức kèm kiểm tra manifest, checksum và giấy phép.
+- **Mô hình ngôn ngữ trên thiết bị (On-device LLM):** Tích hợp tùy chọn `onnx-community/Qwen2.5-0.5B-Instruct` qua `@huggingface/transformers`, chạy độc lập trong Web Worker với WebGPU (`q4f16`) hoặc WASM (`q4`), hỗ trợ streaming an toàn cặp surrogate UTF-16, giới hạn tổng ngân sách ký tự ngữ cảnh `<reference_data>`, dừng sinh phản hồi và tự động giải phóng bộ nhớ sau 5 phút không hoạt động.
 - **Giao diện thích ứng (Responsive):** Hỗ trợ đầy đủ từ màn hình điện thoại nhỏ (320 px) đến máy tính bảng và PC, mặc định chủ đề tối xanh navy với tùy chọn chuyển sang chế độ sáng.
 
 ---
@@ -195,7 +195,7 @@ Lệnh trên chạy tuần tự: `npm test` → `npm run lint` → `npm run type
 ### Chạy từng bước độc lập
 
 ```bash
-npm test            # Chạy 178 unit/integration tests (Node) + 62 UI tests (Vitest)
+npm test            # Chạy 191 unit/integration tests (Node) + 73 UI tests (Vitest)
 npm run lint        # Kiểm tra ESLint trên src và scripts
 npm run typecheck   # Kiểm tra kiểu TypeScript (typescript-7 --noEmit)
 npm run clean       # Xóa thư mục dist
@@ -296,7 +296,7 @@ Demi tách biệt hoàn toàn giữa hai mô hình:
 
 ### Trạng thái xác minh hiện tại & Quy tắc bảo trì
 
-- **Kết quả kiểm tra cục bộ mới nhất:** `npm test` (**178** Node tests + **62** Vitest UI tests đạt), `npm run lint` (0 lỗi/cảnh báo), `npm run typecheck` (0 lỗi), `npm run build` (thành công).
+- **Kết quả kiểm tra cục bộ mới nhất:** `npm test` (**191** Node tests + **73** Vitest UI tests đạt), `npm run lint` (0 lỗi, 0 cảnh báo), `npm run typecheck` (0 lỗi), `npm run build` (thành công).
 - **Cờ storage mặc định:** `knowledge:generation-cutover` giữ `mode: 'legacy'` an toàn cho tới khi benchmark 1 triệu bản ghi trên Chromium CI được xác nhận.
 - **Quy tắc tài liệu & đóng góp:**
   1. Giữ `README.md` là tài liệu Markdown duy nhất của dự án.

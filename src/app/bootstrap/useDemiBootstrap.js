@@ -1,23 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createKnowledgeSearchClient } from '../../infrastructure/workers/workerClients.js';
 import {
-  disableGenerationCutover,
-  getGenerationCutoverConfig,
   getGenerationCutoverStatus,
   getKnowledgeMetadata,
   openKnowledgeDatabase,
   replaceKnowledgeSource,
   rollbackActiveGeneration,
+  setKnowledgeMetadata,
 } from '../../infrastructure/database/knowledgeDatabase.js';
 import {
   getCustomKnowledgeCount,
-  initializeCustomKnowledgeRepository,
   getLearnedKnowledgeCount,
   getLearnedKnowledgePage,
   getPendingLearnedKnowledgeReviews,
-  initializeLearnedKnowledgeRepository,
 } from '../../infrastructure/database/repositories.js';
 import { cleanupIncompleteKnowledgeRestores } from '../../infrastructure/backup/knowledgeBackup.js';
+import { purgeDeprecatedKnowledgeLocalStorage } from '../../utils/chatStorage.js';
 import { createAbortError } from '../../utils/textNormalization.js';
 
 const DEFAULT_STEP_TIMEOUT_MS = 120_000;
@@ -177,63 +175,46 @@ export async function initializeDemi(options) {
     signal
   );
 
-  const cutover = await runStep(
-    'cutover-config',
-    'Đọc cấu hình generation đang hoạt động',
-    () => getGenerationCutoverConfig(database),
+  let generationRolledBack = false;
+  await runStep(
+    'generation-verify',
+    'Kiểm tra toàn vẹn generation đang hoạt động',
+    async (stepSignal) => {
+      const status = await getGenerationCutoverStatus({ verifyChecksum: false });
+      throwIfAborted(stepSignal);
+      if (!status.activeHealth?.ok) {
+        console.warn('Demi: generation đang hoạt động gặp lỗi toàn vẹn; đang tự động khôi phục.', status.activeHealth?.reason);
+        await rollbackActiveGeneration();
+        generationRolledBack = true;
+      }
+    },
     onProgress,
     timeoutMs,
     signal
-  ).catch((error) => {
-    if (signal?.aborted || error?.name === 'AbortError' || error?.name === 'TimeoutError') {
-      throw error;
-    }
-    console.warn('Demi: không đọc được cấu hình generation; tiếp tục với kho legacy.', error);
-    return { mode: 'legacy' };
-  });
-  if (cutover?.mode === 'generation') {
-    await runStep(
-      'generation-verify',
-      'Kiểm tra toàn vẹn generation đang hoạt động',
-      async (stepSignal) => {
-        const status = await getGenerationCutoverStatus({ verifyChecksum: false });
-        throwIfAborted(stepSignal);
-        if (!status.activeHealth?.ok) {
-          console.warn('Demi: generation đang hoạt động gặp lỗi toàn vẹn; đang tự động khôi phục.', status.activeHealth?.reason);
-          try {
-            await rollbackActiveGeneration();
-          } catch (rollbackError) {
-            console.warn('Demi: không thể rollback sang generation dự phòng; quay về kho legacy v13.', rollbackError);
-            await disableGenerationCutover({ reason: 'startup-integrity-fallback' });
-          }
-        }
-      },
-      onProgress,
-      timeoutMs,
-      signal
-    );
-  }
+  );
 
   await runStep(
     'repositories',
-    'Đồng bộ kho gốc và khởi tạo kho cá nhân',
+    'Đồng bộ kho gốc và dọn bộ nhớ cục bộ cũ',
     async (stepSignal) => {
-      const [migratedCustomCount, migratedLearnedCount] = await Promise.all([
-        initializeCustomKnowledgeRepository({ baseSignature: baseDataSignature }),
-        initializeLearnedKnowledgeRepository(),
-      ]);
+      purgeDeprecatedKnowledgeLocalStorage();
+      const existingSignature = generationRolledBack
+        ? null
+        : await getKnowledgeMetadata('bundled-signature');
       throwIfAborted(stepSignal);
+      if (!existingSignature || existingSignature !== baseDataSignature) {
+        await replaceKnowledgeSource('bundled', knowledgeData.qaData);
+        throwIfAborted(stepSignal);
+        if (baseDataSignature) {
+          await setKnowledgeMetadata('bundled-signature', baseDataSignature);
+          throwIfAborted(stepSignal);
+        }
+      }
 
-      await replaceKnowledgeSource('bundled', knowledgeData.qaData);
-      throwIfAborted(stepSignal);
-
-      const [customCount, learnedCount] = await Promise.all([
+      await Promise.all([
         getCustomKnowledgeCount(),
         getLearnedKnowledgeCount(),
       ]);
-      if (customCount !== migratedCustomCount || learnedCount !== migratedLearnedCount) {
-        throw new Error('Kiểm tra số lượng bản ghi sau khi khởi tạo repository không khớp.');
-      }
     },
     onProgress,
     timeoutMs,
@@ -250,7 +231,7 @@ export async function initializeDemi(options) {
       signal
     );
   } catch (error) {
-    if (signal?.aborted) throw error; // Nếu bị abort, văng lỗi ra ngoài ngay
+    if (signal?.aborted || error?.name === 'TimeoutError') throw error;
     console.warn('Demi: không dọn được phiên restore cũ; dữ liệu đang hoạt động vẫn được giữ nguyên.', error);
     onProgress({
       name: 'recovery',
@@ -289,7 +270,7 @@ export async function initializeDemi(options) {
       signal
     );
   } catch (error) {
-    if (signal?.aborted) throw error;
+    if (signal?.aborted || error?.name === 'TimeoutError') throw error;
     console.warn('Demi: không đọc được metadata embedding; tìm kiếm từ khóa vẫn khả dụng.', error);
     onProgress({
       name: 'embedding-metadata',
@@ -309,7 +290,7 @@ export async function initializeDemi(options) {
 
 /**
  * @param {{
- *   knowledgeData: Record<string, unknown>,
+ *   knowledgeData: { qaData: unknown[] },
  *   baseDataSignature: string,
  *   searchClientRef: { current: ReturnType<typeof createKnowledgeSearchClient> | null },
  *   indexReadyRef: { current: boolean },
@@ -328,6 +309,7 @@ export function useDemiBootstrap({
   const [bootstrapProgressState, setBootstrapProgressState] = useState(null);
   const [externalDataLoading, setExternalDataLoading] = useState(false);
   const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
+  const activeBootstrapPromiseRef = useRef(Promise.resolve());
 
   const knowledgeDataRef = useRef(knowledgeData);
   knowledgeDataRef.current = knowledgeData;
@@ -362,8 +344,6 @@ export function useDemiBootstrap({
   }, [onInitialized, onFailure]);
 
   useEffect(() => {
-    setBootstrapProgressState({ key: bootstrapKey, status: 'loading', progress: null, error: '' });
-
     const abortController = new AbortController();
     const { signal } = abortController;
     let cancelled = false;
@@ -385,24 +365,33 @@ export function useDemiBootstrap({
 
     searchClientRef.current = searchClient;
 
-    initializeDemi({
-      knowledgeData: knowledgeDataRef.current,
-      baseDataSignature,
-      searchClient,
-      signal, // Truyền signal vào
-      onProgress: (progress) => {
-        if (!cancelled && !signal.aborted) {
-          setBootstrapProgressState((previous) => ({
-            key: bootstrapKey,
-            status: previous?.key === bootstrapKey ? previous.status : 'loading',
-            progress,
-            error: previous?.key === bootstrapKey ? previous.error : '',
-          }));
-        }
-      },
-    })
+    const runBootstrap = activeBootstrapPromiseRef.current
+      .catch(() => undefined)
+      .then(() => {
+        if (cancelled || signal.aborted) return null;
+        return initializeDemi({
+          knowledgeData: knowledgeDataRef.current,
+          baseDataSignature,
+          searchClient,
+          signal, // Truyền signal vào
+          onProgress: (progress) => {
+            if (!cancelled && !signal.aborted) {
+              setBootstrapProgressState((previous) => ({
+                key: bootstrapKey,
+                status: previous?.key === bootstrapKey ? previous.status : 'loading',
+                progress,
+                error: previous?.key === bootstrapKey ? previous.error : '',
+              }));
+            }
+          },
+        });
+      });
+
+    activeBootstrapPromiseRef.current = runBootstrap;
+
+    runBootstrap
       .then((result) => {
-        if (cancelled || signal.aborted) return;
+        if (cancelled || signal.aborted || !result) return;
         onInitializedRef.current(result);
         setBootstrapProgressState((previous) => ({
           key: bootstrapKey,

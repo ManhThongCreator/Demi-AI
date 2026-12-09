@@ -1,6 +1,5 @@
 import {
   getGenerationCutoverConfig,
-  getKnowledgeMetadata,
   getKnowledgePage,
   getKnowledgeReviewPage,
   getKnowledgeVersionPage,
@@ -14,24 +13,24 @@ import {
   stageKnowledgeRecordsRestore,
   stageKnowledgeRestore,
 } from '../../infrastructure/backup/knowledgeBackup.js';
-import {
-  CUSTOM_LEGACY_MIGRATION_KEY,
-  LEARNED_LEGACY_MIGRATION_KEY,
-} from '../../infrastructure/database/legacyKnowledgeWriteBarrier.js';
 import { MAX_KNOWLEDGE_PACK_BYTES } from '../knowledge/knowledgePack.js';
 import {
   CHAT_STORAGE_KEY,
+  CUSTOM_KNOWLEDGE_BASE_KEY,
   CUSTOM_KNOWLEDGE_KEY,
+  captureLocalBackupSnapshot,
   createFullBackup,
   downloadJsonFileAsync,
   LEARNED_KEY,
   loadChatHistory,
   parseFullBackup,
   restoreFullBackup,
+  restoreLocalBackupSnapshot,
   UNKNOWN_QUESTIONS_KEY,
 } from '../../utils/chatStorage.js';
 import {
   collectPaginatedRecords,
+  createKnowledgeSignature,
   formatErrorMessage,
   formatLocaleCount,
 } from '../../utils/textNormalization.js';
@@ -46,19 +45,12 @@ async function loadKnowledgeHistory() {
 
 const BACKUP_EXPORT_PAGE_SIZE = 200;
 
-async function readKnowledgeSourcePure(source, migrationKey) {
-  const [records, migration] = await Promise.all([
-    collectPaginatedRecords((afterId) => getKnowledgePage({
-      source,
-      afterId,
-      limit: BACKUP_EXPORT_PAGE_SIZE,
-    })),
-    getKnowledgeMetadata(migrationKey),
-  ]);
-  return {
-    records,
-    hasAuthoritativeData: records.length > 0 || Boolean(migration?.completed),
-  };
+async function readKnowledgeSourceRecords(source) {
+  return collectPaginatedRecords((afterId) => getKnowledgePage({
+    source,
+    afterId,
+    limit: BACKUP_EXPORT_PAGE_SIZE,
+  }));
 }
 
 /**
@@ -76,19 +68,17 @@ export async function exportFullBackup(knowledgeData, storage, { onProgress, onW
     onProgress?.({ stage: 'load', processed: completed, total: totalSteps, label });
     return value;
   };
-  const [customState, learnedState, history] = await Promise.all([
-    track('Đang đọc kho tùy chỉnh...', readKnowledgeSourcePure('custom', CUSTOM_LEGACY_MIGRATION_KEY)),
-    track('Đang đọc kiến thức đã học...', readKnowledgeSourcePure('learned', LEARNED_LEGACY_MIGRATION_KEY)),
+  const [customRecords, learnedRecords, history] = await Promise.all([
+    track('Đang đọc kho tùy chỉnh...', readKnowledgeSourceRecords('custom')),
+    track('Đang đọc kiến thức đã học...', readKnowledgeSourceRecords('learned')),
     track('Đang đọc lịch sử phiên bản và rà soát...', loadKnowledgeHistory()),
   ]);
   onProgress?.({ stage: 'pack', processed: totalSteps, total: totalSteps, label: 'Đang đóng gói tệp backup...' });
-  const storageOverrides = {};
-  if (customState.hasAuthoritativeData) {
-    storageOverrides[CUSTOM_KNOWLEDGE_KEY] = customState.records;
-  }
-  if (learnedState.hasAuthoritativeData) {
-    storageOverrides[LEARNED_KEY] = learnedState.records;
-  }
+  const storageOverrides = {
+    [CUSTOM_KNOWLEDGE_KEY]: customRecords,
+    [CUSTOM_KNOWLEDGE_BASE_KEY]: null,
+    [LEARNED_KEY]: learnedRecords,
+  };
   const warnings = [];
   const backup = createFullBackup(knowledgeData, storage, storageOverrides, history, {
     onWarning: (warning) => warnings.push(warning),
@@ -135,7 +125,11 @@ export { getGenerationCutoverConfig };
  * @param {{ storage?: Storage, onProgress?: (progress: Record<string, unknown>) => void }} [options]
  */
 export async function restoreFullBackupData(backup, currentKnowledge, { storage, onProgress } = {}) {
-  const previousLocalBackup = createFullBackup(currentKnowledge, storage);
+  void currentKnowledge;
+  const previousLocalSnapshot = captureLocalBackupSnapshot(storage);
+  if (!previousLocalSnapshot) {
+    throw new Error('Không thể truy cập localStorage để chuẩn bị khôi phục backup.');
+  }
   const restoredCustom = backup.storage[CUSTOM_KNOWLEDGE_KEY] ?? [];
   const restoredLearned = backup.storage[LEARNED_KEY] ?? [];
   if (!Array.isArray(restoredCustom) || !Array.isArray(restoredLearned)) {
@@ -162,30 +156,42 @@ export async function restoreFullBackupData(backup, currentKnowledge, { storage,
     onProgress,
   });
 
-  let localStorageRestored = false;
+  let committedResult = null;
   try {
-    if (!restoreFullBackup(backup, storage)) {
-      throw new Error('Không thể ghi dữ liệu backup vào bộ nhớ trình duyệt.');
-    }
-    localStorageRestored = true;
     onProgress?.({
       stage: 'commit',
       processed: staged.records,
       total: staged.records,
       label: 'Đang áp dụng dữ liệu khôi phục vào IndexedDB...',
     });
-    await commitStagedKnowledgeRestore(staged.restoreId, {
+    committedResult = await commitStagedKnowledgeRestore(staged.restoreId, {
       replaceSources: ['bundled', 'custom', 'learned'],
+      retainCount: 1,
     });
-    return { committed: true, stagedRecords: staged.records };
+    if (!restoreFullBackup(backup, storage)) {
+      throw new Error('Không thể ghi dữ liệu hội thoại/cài đặt vào localStorage.');
+    }
+    return {
+      committed: true,
+      stagedRecords: staged.records,
+      generationId: committedResult.generationId,
+    };
   } catch (restoreError) {
     const rollbackFailures = [];
-    if (localStorageRestored && !restoreFullBackup(previousLocalBackup, storage)) {
+    if (!restoreLocalBackupSnapshot(previousLocalSnapshot, storage)) {
       rollbackFailures.push('không thể khôi phục localStorage');
     }
-    await discardStagedKnowledgeRestore(staged.restoreId).catch((error) => {
-      rollbackFailures.push(formatErrorMessage(error, 'không thể dọn dữ liệu staging'));
-    });
+    if (committedResult?.committed) {
+      if (committedResult.previousGenerationId) {
+        await rollbackActiveGeneration(committedResult.previousGenerationId).catch((error) => {
+          rollbackFailures.push(formatErrorMessage(error, 'không thể hoàn tác Generation IndexedDB'));
+        });
+      }
+    } else {
+      await discardStagedKnowledgeRestore(staged.restoreId).catch((error) => {
+        rollbackFailures.push(formatErrorMessage(error, 'không thể dọn dữ liệu staging'));
+      });
+    }
     if (rollbackFailures.length) {
       throw new Error(
         `Khôi phục backup thất bại; ${rollbackFailures.join('; ')}. ` +
@@ -212,6 +218,7 @@ export function createBackupManagement({
   setShowLearningManager,
 }) {
   let activePendingBackup = null;
+  let isCommitting = false;
 
   const reportBackupProgress = (progress) => {
     setBackupProgress?.(progress ? { active: true, ...progress } : null);
@@ -304,12 +311,13 @@ export function createBackupManagement({
         onProgress: (progress) => reportBackupProgress(progress),
       });
       committed = true;
-      setKnowledgeSnapshot({ data: pending.backup.bundledKnowledge, signature: pending.signature });
+      activePendingBackup = null;
+      setPendingBackupConfirm?.(null);
+      const signature = pending.signature ?? createKnowledgeSignature(pending.backup.bundledKnowledge);
+      setKnowledgeSnapshot({ data: pending.backup.bundledKnowledge, signature });
       setMessages(loadChatHistory());
       await refreshAfterFullRestore();
       clearExportReview();
-      activePendingBackup = null;
-      setPendingBackupConfirm?.(null);
       appendBotReply('Đã khôi phục backup Demi thành công. Toàn bộ dữ liệu được nạp lại và vẫn có thể sử dụng khi không có kết nối mạng.');
       return true;
     } catch (error) {
@@ -363,18 +371,25 @@ export function createBackupManagement({
   };
 
   const confirmPendingBackup = async (pendingArg) => {
+    if (isCommitting) return false;
     const pending = pendingArg || activePendingBackup;
     if (!pending) return false;
-    if (pending.kind === 'full-backup') {
-      return commitPendingFullBackup(pending);
+    isCommitting = true;
+    try {
+      if (pending.kind === 'full-backup') {
+        return await commitPendingFullBackup(pending);
+      }
+      if (pending.kind === 'streaming-backup') {
+        return await commitPendingStreamingBackup(pending);
+      }
+      return false;
+    } finally {
+      isCommitting = false;
     }
-    if (pending.kind === 'streaming-backup') {
-      return commitPendingStreamingBackup(pending);
-    }
-    return false;
   };
 
   const cancelPendingBackup = async (pendingArg) => {
+    if (isCommitting) return;
     const pending = pendingArg || activePendingBackup;
     activePendingBackup = null;
     setPendingBackupConfirm?.(null);
@@ -383,10 +398,21 @@ export function createBackupManagement({
     }
   };
 
+  const discardSupersededPendingBackup = () => {
+    if (activePendingBackup?.kind === 'streaming-backup' && activePendingBackup.staged?.restoreId) {
+      const staleRestoreId = activePendingBackup.staged.restoreId;
+      void discardStreamingBackup(staleRestoreId).catch(() => {});
+    }
+    activePendingBackup = null;
+  };
+
   const handleStreamingBackupImport = async (event) => {
     const input = event.currentTarget;
     const file = input.files?.[0];
-    if (!file) return;
+    if (!file || isCommitting) {
+      input.value = '';
+      return;
+    }
     let staged;
     reportBackupProgress({
       stage: 'stage',
@@ -414,6 +440,7 @@ export function createBackupManagement({
         staged,
       };
       if (setPendingBackupConfirm) {
+        discardSupersededPendingBackup();
         activePendingBackup = pending;
         setPendingBackupConfirm(pending);
         setShowLearningManager?.(true);
@@ -449,7 +476,10 @@ export function createBackupManagement({
   const handleBackupImport = async (event) => {
     const input = event.currentTarget;
     const file = input.files?.[0];
-    if (!file) return;
+    if (!file || isCommitting) {
+      input.value = '';
+      return;
+    }
     reportBackupProgress({
       stage: 'load',
       processed: 0,
@@ -474,9 +504,9 @@ export function createBackupManagement({
         fileName: file.name,
         backup,
         summary,
-        signature: JSON.stringify(backup.bundledKnowledge),
       };
       if (setPendingBackupConfirm) {
+        discardSupersededPendingBackup();
         activePendingBackup = pending;
         setPendingBackupConfirm(pending);
         setShowLearningManager?.(true);
@@ -486,7 +516,7 @@ export function createBackupManagement({
         `Khôi phục backup Demi phiên bản ${summary.schemaVersion}?\n- Kiến thức gốc: ${summary.original}\n- Kiến thức đã học: ${summary.learned}\n- Câu hỏi chưa biết: ${summary.unknown}\n- Hội thoại: ${summary.chat}\n- Phiên bản kiến thức: ${summary.versions}\n- Đề xuất rà soát: ${summary.reviews}\n\nDữ liệu hiện tại sẽ được thay bằng dữ liệu trong backup; lịch sử đã có được giữ và gộp. Bạn muốn tiếp tục?`
       );
       if (!confirmed) return;
-      await commitPendingFullBackup(pending);
+      await confirmPendingBackup(pending);
     } catch (error) {
       appendBotReply(`Không nhập được backup: ${formatErrorMessage(error)}`);
     } finally {

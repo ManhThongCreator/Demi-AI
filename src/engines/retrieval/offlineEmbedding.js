@@ -25,9 +25,15 @@ export function embedTextOffline(input, dimensions = OFFLINE_EMBEDDING_DIMENSION
   if (!Number.isInteger(dimensions) || dimensions < 32 || dimensions > 4096) {
     throw new RangeError('Số chiều embedding phải từ 32 đến 4.096.');
   }
+
+  const accentedText = normalizeText(input);
+  const foldedText = normalizeSearchText(input);
+  const accentedWords = extractKeywords(accentedText);
+  const foldedWords = foldedText === accentedText ? [] : extractKeywords(foldedText);
+  const uniqueWords = new Set([...accentedWords, ...foldedWords]);
+
   const features = [];
-  const words = extractKeywords(`${normalizeText(input)} ${normalizeSearchText(input)}`);
-  for (const word of words) {
+  for (const word of uniqueWords) {
     features.push(['w:' + word, 1]);
     const padded = ['^', ...Array.from(word), '$'];
     for (let size = 3; size <= 4; size += 1) {
@@ -36,9 +42,17 @@ export function embedTextOffline(input, dimensions = OFFLINE_EMBEDDING_DIMENSION
       }
     }
   }
-  for (let index = 0; index < words.length - 1; index += 1) {
-    features.push(['b:' + words[index] + '_' + words[index + 1], 0.6]);
+
+  const seenBigrams = new Set();
+  for (const sequence of [accentedWords, foldedWords]) {
+    for (let index = 0; index < sequence.length - 1; index += 1) {
+      const bigramKey = 'b:' + sequence[index] + '_' + sequence[index + 1];
+      if (seenBigrams.has(bigramKey)) continue;
+      seenBigrams.add(bigramKey);
+      features.push([bigramKey, 0.6]);
+    }
   }
+
   const vector = new Float32Array(dimensions);
   for (const [feature, weight] of features) {
     const hash = hashFeature(feature);
@@ -50,12 +64,17 @@ export function embedTextOffline(input, dimensions = OFFLINE_EMBEDDING_DIMENSION
 }
 
 export function cosineSimilarity(left, right) {
-  if (!left || !right || left.length !== right.length) throw new TypeError('Hai vector phải có cùng số chiều.');
+  if (!left || !right || left.length !== right.length) {
+    throw new TypeError('Hai vector phải có cùng số chiều.');
+  }
+  if (left.length === 0) {
+    throw new RangeError('Vector không được rỗng.');
+  }
   let score = 0;
   for (let index = 0; index < left.length; index += 1) score += left[index] * right[index];
   return Math.max(-1, Math.min(1, score));
 }
 
-export function getOfflineVectorKeys(input, count = 6) {
-  return selectTopVectorKeys(embedTextOffline(input), count);
+export function getOfflineVectorKeys(input, count = 6, dimensions = OFFLINE_EMBEDDING_DIMENSIONS) {
+  return selectTopVectorKeys(embedTextOffline(input, dimensions), count);
 }

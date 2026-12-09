@@ -1,6 +1,25 @@
 import { configureTransformersEnv } from '../../utils/textNormalization.js';
+import {
+  PRETRAINED_EMBEDDING_DIMENSIONS,
+  normalizeL2Vector,
+} from './pretrainedEmbeddingMath.js';
+
+export {
+  PRETRAINED_EMBEDDING_DIMENSIONS,
+  PRETRAINED_EMBEDDING_VERSION,
+  quantizePretrainedEmbedding,
+  pretrainedEmbeddingKeys,
+  cosineQuantizedEmbedding,
+} from './pretrainedEmbeddingMath.js';
+
+const PRETRAINED_EMBEDDING_MODEL =
+  'onnx-community/granite-embedding-97m-multilingual-r2-ONNX';
+const PRETRAINED_EMBEDDING_DTYPE = 'q8';
 
 let transformersPromise = null;
+let extractorPromise = null;
+let cacheCheckPromise = null;
+let modelGeneration = 0;
 
 async function getTransformers() {
   transformersPromise ??= import('@huggingface/transformers').then((transformers) =>
@@ -16,24 +35,6 @@ async function getTransformers() {
   return transformersPromise;
 }
 
-const PRETRAINED_EMBEDDING_MODEL =
-  'onnx-community/granite-embedding-97m-multilingual-r2-ONNX';
-const PRETRAINED_EMBEDDING_DTYPE = 'q8';
-import {
-  PRETRAINED_EMBEDDING_DIMENSIONS,
-  normalizeL2Vector,
-} from './pretrainedEmbeddingMath.js';
-export {
-  PRETRAINED_EMBEDDING_DIMENSIONS,
-  PRETRAINED_EMBEDDING_VERSION,
-  quantizePretrainedEmbedding,
-  pretrainedEmbeddingKeys,
-  cosineQuantizedEmbedding,
-} from './pretrainedEmbeddingMath.js';
-
-let extractorPromise = null;
-let cacheCheckPromise = null;
-
 async function createExtractor({ onProgress } = {}) {
   const { pipeline } = await getTransformers();
   return pipeline('feature-extraction', PRETRAINED_EMBEDDING_MODEL, {
@@ -43,31 +44,57 @@ async function createExtractor({ onProgress } = {}) {
 }
 
 async function getExtractor({ allowDownload = false, onProgress } = {}) {
+  const generation = modelGeneration;
   const { ModelRegistry } = await getTransformers();
+  if (generation !== modelGeneration) {
+    return null;
+  }
+
   if (!allowDownload && !extractorPromise) {
-    cacheCheckPromise ??= ModelRegistry.is_pipeline_cached(
+    const pendingCheck = (cacheCheckPromise ??= ModelRegistry.is_pipeline_cached(
       'feature-extraction',
       PRETRAINED_EMBEDDING_MODEL,
       { dtype: PRETRAINED_EMBEDDING_DTYPE }
     ).catch(() => {
-      cacheCheckPromise = null;
+      if (cacheCheckPromise === pendingCheck) {
+        cacheCheckPromise = null;
+      }
       return false;
-    });
-    const isCached = await cacheCheckPromise;
-    if (!isCached) {
-      cacheCheckPromise = null;
+    }));
+    const isCached = await pendingCheck;
+    if (generation !== modelGeneration || !isCached) {
+      if (cacheCheckPromise === pendingCheck) {
+        cacheCheckPromise = null;
+      }
       return null;
     }
   }
+
   if (!extractorPromise) {
     cacheCheckPromise = null;
-    extractorPromise = createExtractor({ onProgress }).catch((error) => {
-      extractorPromise = null;
+    const pendingExtractor = createExtractor({ onProgress }).then((extractor) => {
+      if (generation !== modelGeneration) {
+        if (typeof extractor?.dispose === 'function') {
+          void extractor.dispose().catch(() => {});
+        }
+        return null;
+      }
+      return extractor;
+    }).catch((error) => {
+      if (extractorPromise === pendingExtractor) {
+        extractorPromise = null;
+      }
       cacheCheckPromise = null;
       throw error;
     });
+    extractorPromise = pendingExtractor;
   }
-  return extractorPromise;
+
+  const extractor = await extractorPromise;
+  if (generation !== modelGeneration) {
+    return null;
+  }
+  return extractor;
 }
 
 export async function embedTextsPretrained(texts, { allowDownload = false, onProgress } = {}) {
@@ -127,13 +154,27 @@ export async function installPretrainedEmbeddingModel(onProgress) {
 }
 
 export async function removePretrainedEmbeddingModel() {
-  const { ModelRegistry } = await getTransformers();
+  modelGeneration += 1;
+  const pendingExtractor = extractorPromise;
   extractorPromise = null;
-  cacheCheckPromise = Promise.resolve(false);
-  return ModelRegistry.clear_pipeline_cache(
-    'feature-extraction',
-    PRETRAINED_EMBEDDING_MODEL,
-    { dtype: PRETRAINED_EMBEDDING_DTYPE }
-  );
+  cacheCheckPromise = null;
+  if (pendingExtractor) {
+    void pendingExtractor.then((extractor) => {
+      if (typeof extractor?.dispose === 'function') {
+        return extractor.dispose();
+      }
+      return undefined;
+    }).catch(() => {});
+  }
+  const { ModelRegistry } = await getTransformers();
+  try {
+    return await ModelRegistry.clear_pipeline_cache(
+      'feature-extraction',
+      PRETRAINED_EMBEDDING_MODEL,
+      { dtype: PRETRAINED_EMBEDDING_DTYPE }
+    );
+  } finally {
+    cacheCheckPromise = null;
+  }
 }
 

@@ -38,6 +38,21 @@ let interruptCriteria = null;
 let generating = false;
 let stopRequested = false;
 let activeGenerationId = null;
+let lifecycleTail = Promise.resolve();
+let lifecycleActiveCount = 0;
+
+function runSerializedLifecycle(task) {
+  lifecycleActiveCount += 1;
+  const next = lifecycleTail.then(async () => {
+    try {
+      return await task();
+    } finally {
+      lifecycleActiveCount = Math.max(0, lifecycleActiveCount - 1);
+    }
+  });
+  lifecycleTail = next.catch(() => {});
+  return next;
+}
 
 
 function send(requestId, payload) {
@@ -265,7 +280,10 @@ async function checkStorage(modelId, options, cached = false) {
 }
 
 async function unload() {
-  if (interruptCriteria) interruptCriteria.interrupt();
+  if (interruptCriteria) {
+    stopRequested = true;
+    interruptCriteria.interrupt();
+  }
   interruptCriteria = null;
   if (generator?.dispose) await generator.dispose();
   generator = null;
@@ -331,6 +349,8 @@ async function createPipeline(model, options, requestId) {
     if (stallTimer !== null) clearTimeout(stallTimer);
     stallTimer = setTimeout(() => {
       if (!settled) {
+        settled = true;
+        stallTimer = null;
         rejectStall(new Error('Khởi tạo WebGPU vượt quá thời gian chờ; chuyển sang WASM.'));
       }
     }, WEBGPU_PIPELINE_STALL_MS);
@@ -342,16 +362,28 @@ async function createPipeline(model, options, requestId) {
       ...pipelineOptions,
       revision: model.revision,
       progress_callback: (event) => {
+        if (settled) return;
         resetStallTimer(reject);
         baseProgress(event);
       },
     }).then((instance) => {
+      if (settled) {
+        instance?.dispose?.().catch?.(() => {});
+        return;
+      }
       settled = true;
-      if (stallTimer !== null) clearTimeout(stallTimer);
+      if (stallTimer !== null) {
+        clearTimeout(stallTimer);
+        stallTimer = null;
+      }
       resolve(instance);
     }, (error) => {
+      if (settled) return;
       settled = true;
-      if (stallTimer !== null) clearTimeout(stallTimer);
+      if (stallTimer !== null) {
+        clearTimeout(stallTimer);
+        stallTimer = null;
+      }
       reject(error);
     });
   });
@@ -516,7 +548,7 @@ function buildGenerationOptions(payload, streamer, criteria, StoppingCriteriaLis
 }
 
 async function generate(requestId, payload) {
-  if (generating) {
+  if (generating || lifecycleActiveCount > 0) {
     const error = new Error('Mô hình đang xử lý yêu cầu khác.');
     error.code = 'BUSY';
     throw error;
@@ -699,7 +731,7 @@ async function generate(requestId, payload) {
     });
   } catch (error) {
     if (stopRequested) {
-      send(requestId, { type: 'cancelled', text: '' });
+      emitCancelled(requestId, activeDevice, activeDtype);
       return;
     }
     if (isInputOrTemplateError(error)) {
@@ -727,52 +759,56 @@ self.addEventListener('message', async (event) => {
 
   try {
     if (type === 'load') {
-      await load(requestId, payload.model || payload.modelId, {
+      await runSerializedLifecycle(() => load(requestId, payload.model || payload.modelId, {
         forceWasm: payload.forceWasm,
         supportsWasmWorkerRestart: payload.supportsWasmWorkerRestart,
-      });
+      }));
     } else if (type === 'generate') {
       await generate(requestId, payload);
     } else if (type === 'cancel' || type === 'stop') {
       cancelGeneration(requestId);
     } else if (type === 'unload') {
-      await unload();
-      send(requestId, { type: 'unloaded' });
-    } else if (type === 'remove-cache') {
-      const { ModelRegistry } = await getTransformers();
-      const model = resolveModelDescriptor(payload.model || DEFAULT_LLM_MODEL);
-      const modelId = model.id;
-      if (activeModelId === modelId && activeModelRevision === model.revision) {
+      await runSerializedLifecycle(async () => {
         await unload();
-      }
+        send(requestId, { type: 'unloaded' });
+      });
+    } else if (type === 'remove-cache') {
+      await runSerializedLifecycle(async () => {
+        const { ModelRegistry } = await getTransformers();
+        const model = resolveModelDescriptor(payload.model || DEFAULT_LLM_MODEL);
+        const modelId = model.id;
+        if (activeModelId === modelId && activeModelRevision === model.revision) {
+          await unload();
+        }
 
-      const dtypes = await getAvailableDtypes(modelId, {
-        revision: model.revision,
-      }).catch(() => ['q4f16', 'q4', 'q8', 'int8']);
-      const variants = dtypes?.length ? dtypes : [null];
-      const results = [];
-      for (const dtype of variants) {
-        results.push({
-          modelId,
-          result: await ModelRegistry.clear_pipeline_cache(
-            'text-generation',
+        const dtypes = await getAvailableDtypes(modelId, {
+          revision: model.revision,
+        }).catch(() => ['q4f16', 'q4', 'q8', 'int8']);
+        const variants = dtypes?.length ? dtypes : [null];
+        const results = [];
+        for (const dtype of variants) {
+          results.push({
             modelId,
-            { ...(dtype ? { dtype } : {}), revision: model.revision }
-          ),
-        });
-      }
+            result: await ModelRegistry.clear_pipeline_cache(
+              'text-generation',
+              modelId,
+              { ...(dtype ? { dtype } : {}), revision: model.revision }
+            ),
+          });
+        }
 
-      send(requestId, {
-        type: 'cache-removed',
-        result: {
-          modelsProcessed: 1,
-          variants: results.length,
-          filesDeleted: results.reduce(
-            (sum, item) => sum + (item.result.filesDeleted || 0),
-            0
-          ),
-          details: results,
-        },
+        send(requestId, {
+          type: 'cache-removed',
+          result: {
+            modelsProcessed: 1,
+            variants: results.length,
+            filesDeleted: results.reduce(
+              (sum, item) => sum + (item.result.filesDeleted || 0),
+              0
+            ),
+            details: results,
+          },
+        });
       });
     }
   } catch (error) {

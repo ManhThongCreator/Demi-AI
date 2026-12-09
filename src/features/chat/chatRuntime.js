@@ -21,7 +21,9 @@ import {
 import {
   extractKeywords,
   formatErrorMessage,
+  getSurrogateSafeSliceIndex,
   normalizeSearchText,
+  sliceTextHeadSafe,
 } from '../../utils/textNormalization.js';
 
 let messageIdSequence = 0;
@@ -143,7 +145,7 @@ export function buildMessageCitations(result, retrievedContext = [], query = '')
     citations.push({
       ...(typeof item.id === 'string' && item.id ? { id: item.id } : {}),
       question,
-      answer: answer.slice(0, 320),
+      answer: sliceTextHeadSafe(answer, 320),
       source: item.source || 'bundled',
       categoryId: item.categoryId || item.category || 'general',
       ...(Number.isFinite(score) ? { score } : {}),
@@ -228,9 +230,12 @@ export function createChatOrchestrator({
 
 /**
  * @param {{
- *   isTyping: boolean,
- *   isStreaming: boolean,
- *   isDataLoading: boolean,
+ *   isTyping?: boolean,
+ *   isStreaming?: boolean,
+ *   isDataLoading?: boolean,
+ *   isTypingRef?: { current: boolean } | null,
+ *   isStreamingRef?: { current: boolean } | null,
+ *   isDataLoadingRef?: { current: boolean } | null,
  *   setMessages: (updater: Array<any> | ((prev: Array<any>) => Array<any>)) => void,
  *   messages?: Array<any>,
  *   getMessages?: () => Array<any>,
@@ -246,7 +251,8 @@ export function createChatOrchestrator({
  *   handleExportButtonClick: () => void,
  *   clearLLMIdleUnload: () => void,
  *   thinkingTimerRef: { current: any },
- *   llmState: { status: string, [key: string]: any },
+ *   llmState?: { status: string, [key: string]: any } | null,
+ *   llmStatusRef?: { current: string } | null,
  *   llmClientRef: { current: any },
  *   setUnknownQuestions: (items: any) => void,
  *   startTypewriterReply: (text: string, metadata?: Record<string, any>) => void,
@@ -259,12 +265,17 @@ export function createChatOrchestrator({
  *   clearConversation: () => void,
  *   beginConversationTurn?: () => number,
  *   isCurrentConversationTurn?: (turnId: number) => boolean,
+ *   streamFlushRef?: { current: any } | null,
+ *   streamRafCancelRef?: { current: any } | null,
  * }} config
  */
 export function createChatController({
-  isTyping,
-  isStreaming,
-  isDataLoading,
+  isTyping = false,
+  isStreaming = false,
+  isDataLoading = false,
+  isTypingRef = null,
+  isStreamingRef = null,
+  isDataLoadingRef = null,
   setMessages,
   messages = [],
   getMessages = undefined,
@@ -280,7 +291,7 @@ export function createChatController({
   handleExportButtonClick,
   clearLLMIdleUnload,
   thinkingTimerRef,
-  llmState,
+  llmState = null,
   llmStatusRef = null,
   llmClientRef,
   setUnknownQuestions,
@@ -297,7 +308,12 @@ export function createChatController({
   streamFlushRef = null,
   streamRafCancelRef = null,
 }) {
-  const getLiveLLMStatus = () => llmStatusRef?.current ?? llmState.status;
+  const getLiveLLMStatus = () => llmStatusRef?.current ?? llmState?.status ?? 'not-loaded';
+  const isBusy = () => Boolean(
+    (isTypingRef ? isTypingRef.current : isTyping) ||
+    (isStreamingRef ? isStreamingRef.current : isStreaming) ||
+    (isDataLoadingRef ? isDataLoadingRef.current : isDataLoading)
+  );
   const orchestrator = createChatOrchestrator({
     getSearchClient: () => searchClientRef.current,
     isIndexReady: () => indexReadyRef.current,
@@ -341,7 +357,7 @@ export function createChatController({
 
   const handleSendMessage = (rawText) => {
     const cleanText = typeof rawText === 'string' ? rawText.trim() : '';
-    if (!cleanText || isTyping || isStreaming || isDataLoading) return;
+    if (!cleanText || isBusy()) return;
 
     const command = parseSlashCommand(cleanText);
     if (command && command.name === 'clear') {
@@ -371,7 +387,17 @@ export function createChatController({
       thinkingTimerRef.current = null;
       if (!isCurrentConversationTurn(turnId)) return;
 
-      const { result, retrievedContext } = await orchestrator.retrieve(cleanText);
+      let result;
+      let retrievedContext;
+      try {
+        ({ result, retrievedContext } = await orchestrator.retrieve(cleanText));
+      } catch (retrieveError) {
+        if (!isCurrentConversationTurn(turnId)) return;
+        setIsTyping(false);
+        setIsStreaming(false);
+        appendBotReply(`Không thể tra cứu kiến thức lúc này: ${formatErrorMessage(retrieveError)}`);
+        return;
+      }
       if (!isCurrentConversationTurn(turnId)) return;
 
       if (result.status === 'unknown') {
@@ -715,7 +741,10 @@ export function useChatConversation({
     setIsStreaming(true);
 
     const streamStep = Math.max(2, Math.ceil(fullText.length / 55));
-    let cursor = getNextStreamIndex(fullText.length, 0, streamStep);
+    let cursor = getSurrogateSafeSliceIndex(
+      fullText,
+      getNextStreamIndex(fullText.length, 0, streamStep),
+    );
     setMessages((previous) => [
       ...previous,
       {
@@ -735,7 +764,10 @@ export function useChatConversation({
     }
 
     const advanceFrame = (stepChars) => {
-      cursor = getNextStreamIndex(fullText.length, cursor, stepChars);
+      cursor = getSurrogateSafeSliceIndex(
+        fullText,
+        getNextStreamIndex(fullText.length, cursor, stepChars),
+      );
       const done = cursor >= fullText.length;
       setMessages((previous) => previous.map((message) =>
         message.id === botId

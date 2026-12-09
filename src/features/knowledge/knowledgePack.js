@@ -18,8 +18,6 @@ import {
   getKnowledgeOverrides,
   parseKnowledgeFile,
   resolveKnowledgeExportConflicts,
-  saveCustomKnowledge,
-  saveLearnedKnowledge,
 } from '../../utils/chatStorage.js';
 import {
   formatErrorMessage,
@@ -528,7 +526,7 @@ async function mergeRememberedKeepExisting(entries) {
 /**
  * @param {{
  *   knowledgeData: { qaData: Record<string, unknown>[] },
- *   baseDataSignature: string,
+ *   baseDataSignature?: string,
  *   searchClientRef: { current: Record<string, unknown> | null },
  *   indexReadyRef: { current: boolean },
  *   setIsDataLoading: (loading: boolean) => void,
@@ -542,7 +540,6 @@ async function mergeRememberedKeepExisting(entries) {
  */
 export function createKnowledgeController({
   knowledgeData,
-  baseDataSignature,
   searchClientRef,
   indexReadyRef,
   setIsDataLoading,
@@ -556,6 +553,17 @@ export function createKnowledgeController({
   let exportAbortController = null;
   let lastExportContext = null;
   let reviewSessionSeq = 0;
+  let isExportActionBusy = false;
+  let isImporting = false;
+
+  const assertValidImportFile = (file, emptyMessage, maxBytesMessage) => {
+    if (!file || typeof file.size !== 'number' || file.size <= 0) {
+      throw new Error(emptyMessage);
+    }
+    if (file.size > MAX_KNOWLEDGE_PACK_BYTES) {
+      throw new Error(maxBytesMessage);
+    }
+  };
   const applyResolutionMutations = async (resolutions, {
     importedEntries = null,
     exportedEntries = null,
@@ -698,24 +706,11 @@ export function createKnowledgeController({
 
     await mergeRememberedKeepExisting(rememberedKeepExisting);
 
-    let legacyMirrorSaved = true;
-    if (customChanged) {
-      legacyMirrorSaved = saveCustomKnowledge(
-        nextCustomEntries,
-        undefined,
-        baseDataSignature
-      );
-    }
-    if (learnedChanged) {
-      const learnedMirrorSaved = saveLearnedKnowledge(nextLearnedEntries);
-      legacyMirrorSaved = legacyMirrorSaved && learnedMirrorSaved;
-    }
     if (learnedChanged || customChanged) {
       await refreshLearnedKnowledge?.();
     }
 
     return {
-      legacyMirrorSaved,
       deletedLearnedCount: previousLearnedEntries.length - nextLearnedEntries.length,
       deletedCustomCount: previousCustomEntries.length - nextCustomEntries.length,
     };
@@ -724,16 +719,19 @@ export function createKnowledgeController({
   const handleKnowledgeImport = async (event) => {
     const input = event.currentTarget;
     const file = input.files?.[0];
-    if (!file) return;
+    if (!file || isImporting) {
+      input.value = '';
+      return;
+    }
 
+    isImporting = true;
     reportExportProgress({ stage: 'import-load', processed: 0, total: 3, label: 'Đang đọc tệp JSON kiến thức...' });
     try {
-      if (file.size <= 0) {
-        throw new Error('Tệp JSON rỗng hoặc không có dữ liệu.');
-      }
-      if (file.size > MAX_KNOWLEDGE_PACK_BYTES) {
-        throw new Error('Tệp vượt quá giới hạn 32 MB.');
-      }
+      assertValidImportFile(
+        file,
+        'Tệp JSON rỗng hoặc không có dữ liệu.',
+        'Tệp vượt quá giới hạn 32 MB.',
+      );
 
       const importText = await file.text();
       const parsedImport = parseKnowledgeFile(importText);
@@ -741,16 +739,17 @@ export function createKnowledgeController({
       reportExportProgress({ stage: 'import-verify', processed: 1, total: 3, label: 'Đang xác minh chữ ký SHA-256 dữ liệu nhập...' });
       const verification = await verifyKnowledgeExportResolution(parsedImport);
       reportExportProgress({ stage: 'import-sync', processed: 2, total: 3, label: `Đang đồng bộ ${formatLocaleCount(importedEntries?.length)} mục vào kho cục bộ...` });
-      const { legacyMirrorSaved } = await applyResolutionMutations(
+      await applyResolutionMutations(
         verification.verified ? verification.resolutions : [],
         { importedEntries, includePromoted: true }
       );
       appendBotReply(
-        `Đã nhập ${importedEntries.length} mục${verification.verified ? ', đã xác minh và khôi phục quyết định xử lý xung đột' : ''} và đồng bộ kho dữ liệu cục bộ${legacyMirrorSaved ? '' : ' (bản sao localStorage tương thích chưa cập nhật)'}; dùng Export Backup để bảo vệ dữ liệu.`
+        `Đã nhập ${importedEntries.length} mục${verification.verified ? ', đã xác minh và khôi phục quyết định xử lý xung đột' : ''} và đồng bộ kho dữ liệu cục bộ; dùng Export Backup để bảo vệ dữ liệu.`
       );
     } catch (error) {
       appendBotReply(`Không nhập được dữ liệu: ${formatErrorMessage(error)}`);
     } finally {
+      isImporting = false;
       reportExportProgress(null);
       input.value = '';
     }
@@ -759,8 +758,12 @@ export function createKnowledgeController({
   const handleKnowledgePackImport = async (event) => {
     const input = event.currentTarget;
     const files = Array.from(input.files || []);
-    if (!files.length) return;
+    if (!files.length || isImporting) {
+      input.value = '';
+      return;
+    }
 
+    isImporting = true;
     try {
       const manifestFile = files.find((file) =>
         /(^|\.)manifest\.json$/i.test(file.name)
@@ -770,9 +773,16 @@ export function createKnowledgeController({
       if (!manifestFile || !dataFile) {
         throw new Error('Chọn đồng thời tệp manifest.json và tệp dữ liệu .jsonl.');
       }
-      if (manifestFile.size <= 0 || dataFile.size <= 0) {
-        throw new Error('Tệp manifest.json hoặc dữ liệu .jsonl đang rỗng.');
-      }
+      assertValidImportFile(
+        manifestFile,
+        'Tệp manifest.json hoặc dữ liệu .jsonl đang rỗng.',
+        `Tổng dung lượng gói vượt ${MAX_KNOWLEDGE_PACK_BYTES / 1024 / 1024} MB.`,
+      );
+      assertValidImportFile(
+        dataFile,
+        'Tệp manifest.json hoặc dữ liệu .jsonl đang rỗng.',
+        `Tổng dung lượng gói vượt ${MAX_KNOWLEDGE_PACK_BYTES / 1024 / 1024} MB.`,
+      );
       if (manifestFile.size + dataFile.size > MAX_KNOWLEDGE_PACK_BYTES) {
         throw new Error(`Tổng dung lượng gói vượt ${MAX_KNOWLEDGE_PACK_BYTES / 1024 / 1024} MB.`);
       }
@@ -797,6 +807,7 @@ export function createKnowledgeController({
         `Không cài được gói kiến thức: ${formatErrorMessage(error)}`
       );
     } finally {
+      isImporting = false;
       reportExportProgress(null);
       setIsDataLoading(false);
       input.value = '';
@@ -1006,7 +1017,8 @@ export function createKnowledgeController({
   };
 
   const confirmPendingExportDownload = async (pending) => {
-    if (!pending?.verifiedData) return false;
+    if (!pending?.verifiedData || isExportActionBusy) return false;
+    isExportActionBusy = true;
     reportExportProgress({ stage: 'sync', processed: 0, total: 0 });
     try {
       await downloadJsonFileAsync(pending.verifiedData, 'demi-knowledge.json');
@@ -1015,7 +1027,11 @@ export function createKnowledgeController({
         'Đã xuất kho kiến thức Demi. Hãy kiểm tra nội dung trước khi cập nhật dự án.',
       );
       return true;
+    } catch (error) {
+      appendBotReply(`Không xuất được dữ liệu: ${formatErrorMessage(error)}`);
+      return false;
     } finally {
+      isExportActionBusy = false;
       reportExportProgress(null);
     }
   };
@@ -1025,6 +1041,8 @@ export function createKnowledgeController({
   };
 
   const resolveExport = async (choices) => {
+    if (isExportActionBusy) return;
+    isExportActionBusy = true;
     exportAbortController?.abort();
     const controller = new AbortController();
     exportAbortController = controller;
@@ -1078,6 +1096,7 @@ export function createKnowledgeController({
       if (error?.name === 'AbortError') return;
       appendBotReply(`Không xuất được dữ liệu: ${formatErrorMessage(error)}`);
     } finally {
+      isExportActionBusy = false;
       if (exportAbortController === controller) {
         exportAbortController = null;
         reportExportProgress(null);

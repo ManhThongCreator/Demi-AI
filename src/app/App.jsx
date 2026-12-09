@@ -9,6 +9,7 @@ import { createBackupManagement } from '../features/backup/backupService.js';
 import { createKnowledgeController } from '../features/knowledge/knowledgePack.js';
 import { createChatController } from '../features/chat/chatRuntime.js';
 import { useLearningManagement } from '../features/learning/learningFeature.jsx';
+import { createKnowledgeSignature } from '../utils/textNormalization.js';
 
 const EMPTY_SUGGESTED_QUESTIONS = Object.freeze([]);
 
@@ -35,7 +36,10 @@ export default function App() {
     });
   }, []);
   const [knowledgeSnapshot, setKnowledgeSnapshot] = useState(() => {
-    return { data: demiKnowledgeData, signature: JSON.stringify(demiKnowledgeData) };
+    return {
+      data: demiKnowledgeData,
+      signature: createKnowledgeSignature(demiKnowledgeData),
+    };
   });
   const { data: knowledgeData, signature: baseDataSignature } =
     knowledgeSnapshot;
@@ -48,6 +52,10 @@ export default function App() {
   const [backupProgress, setBackupProgress] = useState(null);
   const [backupNotice, setBackupNotice] = useState(null);
   const [pendingBackupConfirm, setPendingBackupConfirm] = useState(null);
+  const pendingBackupConfirmRef = useRef(pendingBackupConfirm);
+  useEffect(() => {
+    pendingBackupConfirmRef.current = pendingBackupConfirm;
+  }, [pendingBackupConfirm]);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [desktopSidebarCollapsed, setDesktopSidebarCollapsed] = useState(false);
   const closeMobileSidebar = useCallback(() => setMobileSidebarOpen(false), []);
@@ -205,6 +213,15 @@ export default function App() {
     onFailure: handleBootstrapFailure,
   });
 
+  const isTypingRef = useRef(isTyping);
+  const isStreamingRef = useRef(isStreaming);
+  const isDataLoadingRef = useRef(isDataLoading);
+  useEffect(() => {
+    isTypingRef.current = isTyping;
+    isStreamingRef.current = isStreaming;
+    isDataLoadingRef.current = isDataLoading;
+  }, [isTyping, isStreaming, isDataLoading]);
+
   const knowledgeController = useMemo(() => createKnowledgeController({
     knowledgeData,
     baseDataSignature,
@@ -256,9 +273,9 @@ export default function App() {
   const getMessages = useCallback(() => messagesRef.current, []);
 
   const chatController = useMemo(() => createChatController({
-    isTyping,
-    isStreaming,
-    isDataLoading,
+    isTypingRef,
+    isStreamingRef,
+    isDataLoadingRef,
     setMessages,
     getMessages,
     knowledgeData,
@@ -273,7 +290,6 @@ export default function App() {
     handleExportButtonClick,
     clearLLMIdleUnload,
     thinkingTimerRef,
-    llmState,
     llmStatusRef,
     llmClientRef,
     setUnknownQuestions,
@@ -290,9 +306,6 @@ export default function App() {
     streamFlushRef,
     streamRafCancelRef,
   }), [
-    isTyping,
-    isStreaming,
-    isDataLoading,
     setMessages,
     getMessages,
     knowledgeData,
@@ -307,7 +320,6 @@ export default function App() {
     handleExportButtonClick,
     clearLLMIdleUnload,
     thinkingTimerRef,
-    llmState,
     llmStatusRef,
     llmClientRef,
     setUnknownQuestions,
@@ -344,11 +356,11 @@ export default function App() {
   const handleCancelExport = useCallback(() => {
     cancelExport();
     cancelPendingExportConfirm();
-    void cancelPendingBackup(pendingBackupConfirm);
+    void cancelPendingBackup(pendingBackupConfirmRef.current);
     setShowLearningManager(false);
     setLearningFocusSignal(0);
     clearExportReview();
-  }, [cancelExport, cancelPendingExportConfirm, cancelPendingBackup, pendingBackupConfirm, clearExportReview]);
+  }, [cancelExport, cancelPendingExportConfirm, cancelPendingBackup, clearExportReview]);
 
   useEffect(() => {
     const handleGlobalKeyDown = (event) => {
@@ -468,7 +480,7 @@ export default function App() {
 
   const handleOpenLearningManager = useCallback(() => setShowLearningManager(true), []);
   const handleTeachQuestion = useCallback((question) => {
-    setInputDraft('/learn ' + question + ' |');
+    setInputDraft(`/learn ${String(question ?? '').trim()} | `);
   }, []);
   const lastUserQuestion = useMemo(() => {
     for (let index = messages.length - 1; index >= 0; index -= 1) {

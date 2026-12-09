@@ -1,3 +1,8 @@
+import {
+  sliceTextHeadSafe,
+  sliceTextTailSafe,
+} from '../../utils/textNormalization.js';
+
 const DEFAULT_MODEL_ID = 'onnx-community/Qwen2.5-0.5B-Instruct';
 const DEFAULT_MODEL_REVISION = '22942cb7d7ba4cc81bb4673549ca4d4614469b5e';
 
@@ -76,7 +81,6 @@ export function normalizeConversationHistory(rawMessages, {
       ? 'user'
       : (item.role === 'assistant' || item.sender === 'bot' ? 'assistant' : null);
     if (!role) {
-      skipNextAssistantAfterCommand = false;
       continue;
     }
 
@@ -124,11 +128,17 @@ export function normalizeConversationHistory(rawMessages, {
     const userMsg = alternating[i - 1];
     if (userMsg.role !== 'user' || assistantMsg.role !== 'assistant') break;
 
-    const assistantContent = assistantMsg.content.slice(-Math.min(maxItemChars, remainingHistoryChars));
+    const assistantContent = sliceTextTailSafe(
+      assistantMsg.content,
+      Math.min(maxItemChars, remainingHistoryChars),
+    ).trim();
     const afterAssistant = remainingHistoryChars - assistantContent.length;
     if (!assistantContent || afterAssistant <= 0) break;
 
-    const userContent = userMsg.content.slice(-Math.min(maxItemChars, afterAssistant));
+    const userContent = sliceTextTailSafe(
+      userMsg.content,
+      Math.min(maxItemChars, afterAssistant),
+    ).trim();
     if (!userContent) break;
 
     remainingHistoryChars = afterAssistant - userContent.length;
@@ -178,7 +188,7 @@ export function buildAlternatingChatMessages(payload, budgetOptions = {}) {
     maxPromptChars = 4000,
   } = budgetOptions;
 
-  const prompt = String(payload?.prompt ?? '').trim().slice(0, maxPromptChars);
+  const prompt = sliceTextHeadSafe(String(payload?.prompt ?? '').trim(), maxPromptChars).trim();
   if (!prompt) {
     const error = new Error('Nội dung câu hỏi gửi tới mô hình không được để trống.');
     error.code = 'INVALID_PROMPT';
@@ -193,15 +203,20 @@ export function buildAlternatingChatMessages(payload, budgetOptions = {}) {
   const context = Array.isArray(payload?.context)
     ? payload.context.slice(0, Math.max(0, maxContextItems))
     : [];
-  const references = context.map((item, index) => {
+  let remainingContextChars = Math.max(0, maxContextChars);
+  const referenceEntries = [];
+  for (let index = 0; index < context.length; index += 1) {
+    if (remainingContextChars <= 0) break;
+    const item = context[index];
     const title = typeof item?.title === 'string'
-      ? item.title.slice(0, 120)
+      ? sliceTextHeadSafe(item.title, 120)
       : 'Tài liệu ' + (index + 1);
-    const content = typeof item?.content === 'string'
-      ? item.content.slice(0, Math.max(0, maxContextChars))
-      : '';
-    return '[Nguồn ' + (index + 1) + ': ' + title + ']\n' + content;
-  }).join('\n\n');
+    const rawContent = typeof item?.content === 'string' ? item.content : '';
+    const content = rawContent ? sliceTextHeadSafe(rawContent, remainingContextChars) : '';
+    remainingContextChars -= content.length;
+    referenceEntries.push('[Nguồn ' + (index + 1) + ': ' + title + ']\n' + content);
+  }
+  const references = referenceEntries.join('\n\n');
 
   const instructionPrefix = references
     ? LLM_SYSTEM_PROMPT +

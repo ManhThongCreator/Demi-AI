@@ -23,22 +23,17 @@ import {
 } from '../../utils/textNormalization.js';
 import {
   abortIdbTransactionSafely,
-  acquireLegacyKnowledgeWriteBarrier,
+  assertWriteBarrierClear,
   attachCachedPretrainedEmbeddings,
   attachCachedPretrainedEmbeddingsInBatches,
-  checkStorageQuotaForBytes,
   createUniqueId,
   GENERATION_CLEANUP_PREFIX,
   GENERATION_CUTOVER_KEY,
-  GENERATION_JOURNAL_PREFIX,
-  GENERATION_MIGRATION_PREFIX,
-  getLegacyKnowledgeWriteRevision,
   idbRequestResult,
   idbTransactionResult,
   isReservedKnowledgeMetadataKey,
-  LEGACY_KNOWLEDGE_DUAL_WRITE_KEY,
-  releaseLegacyKnowledgeWriteBarrier,
-  renewLegacyKnowledgeWriteBarrier,
+  isWriteBarrierActive,
+  LEGACY_KNOWLEDGE_WRITE_BARRIER_KEY,
   sha256Hex,
 } from './legacyKnowledgeWriteBarrier.js';
 import {
@@ -53,10 +48,7 @@ import {
 } from '../../engines/retrieval/pretrainedEmbeddingMath.js';
 
 /**
- * Pure helpers for the proposed generation-scoped IndexedDB inverted stores.
- *
- * This module is intentionally not wired into the v13 database. It can be
- * parity-tested independently before any schema migration or production cutover.
+ * Pure helpers and repositories for generation-scoped IndexedDB inverted stores.
  */
 
 const INDEX_FIELDS = Object.freeze({
@@ -89,6 +81,9 @@ export function normalizeGenerationRecord(record, source, fallbackId) {
       ? { pretrainedVectorKeys: uniqueTrimmedStrings(record.pretrainedVectorKeys) }
       : {}),
     ...(record.pretrainedEmbedding ? { pretrainedEmbedding: record.pretrainedEmbedding } : {}),
+    ...(record.pretrainedEmbeddingVersion !== undefined
+      ? { pretrainedEmbeddingVersion: record.pretrainedEmbeddingVersion }
+      : {}),
   };
 }
 
@@ -371,33 +366,42 @@ function guardGenerationWritable(transaction, generationId, {
       abortGenerationTransaction(transaction, `Metadata store "${metadataStore}" is required for active generation writes.`);
       return;
     }
-    const pointerRequest = transaction.objectStore(metadataStore).get(GENERATION_ACTIVE_POINTER_KEY);
-    pointerRequest.onerror = () => abortGenerationTransaction(transaction, 'Failed to verify active generation pointer.');
-    pointerRequest.onsuccess = () => {
-      const pointer = pointerRequest.result;
-      if (!pointer || pointer.generationId !== generationId) {
-        abortGenerationTransaction(
-          transaction,
-          `Active generation pointer changed away from "${generationId}".`,
-          'GENERATION_CHANGED',
-        );
+    const meta = transaction.objectStore(metadataStore);
+    const barrierRequest = meta.get(LEGACY_KNOWLEDGE_WRITE_BARRIER_KEY);
+    barrierRequest.onerror = () => abortGenerationTransaction(transaction, 'Could not verify the knowledge write barrier.');
+    barrierRequest.onsuccess = () => {
+      if (isWriteBarrierActive(barrierRequest.result?.value)) {
+        abortGenerationTransaction(transaction, 'Knowledge writes are paused for a generation migration.');
         return;
       }
-      if (expectedPointerRevision != null && pointer.revision !== expectedPointerRevision) {
-        abortGenerationTransaction(
-          transaction,
-          `Active generation pointer revision changed (expected ${expectedPointerRevision}, got ${pointer.revision}).`,
-          'GENERATION_CHANGED',
-        );
-        return;
-      }
-      if (!manifest.liveMutated) {
-        transaction.objectStore(GENERATION_STORE_NAMES.manifests).put({
-          ...manifest,
-          liveMutated: true,
-          updatedAt: new Date().toISOString(),
-        });
-      }
+      const pointerRequest = meta.get(GENERATION_ACTIVE_POINTER_KEY);
+      pointerRequest.onerror = () => abortGenerationTransaction(transaction, 'Failed to verify active generation pointer.');
+      pointerRequest.onsuccess = () => {
+        const pointer = pointerRequest.result;
+        if (!pointer || pointer.generationId !== generationId) {
+          abortGenerationTransaction(
+            transaction,
+            `Active generation pointer changed away from "${generationId}".`,
+            'GENERATION_CHANGED',
+          );
+          return;
+        }
+        if (expectedPointerRevision != null && pointer.revision !== expectedPointerRevision) {
+          abortGenerationTransaction(
+            transaction,
+            `Active generation pointer revision changed (expected ${expectedPointerRevision}, got ${pointer.revision}).`,
+            'GENERATION_CHANGED',
+          );
+          return;
+        }
+        if (!manifest.liveMutated) {
+          transaction.objectStore(GENERATION_STORE_NAMES.manifests).put({
+            ...manifest,
+            liveMutated: true,
+            updatedAt: new Date().toISOString(),
+          });
+        }
+      };
     };
   };
 }
@@ -572,166 +576,6 @@ export class GenerationLifecycleManager {
   }
 
   /**
-   * Copy the legacy v13 stores into an immutable generation using resumable,
-   * bounded batches. A durable IndexedDB write barrier fences every legacy
-   * mutation transaction across tabs for the complete snapshot and validation.
-   *
-   * @param {{
-   *   generationId: string,
-   *   activate?: boolean,
-   *   onProgress?: (progress: {
-   *     generationId: string,
-   *     phase: 'records' | 'versions' | 'reviews',
-   *     copied: number,
-   *     phaseIndex: number,
-   *   }) => void | Promise<void>,
-   * }} options
-   * @returns {Promise<{
-   *   generationId: string,
-   *   state: string,
-   *   recordCount: number,
-   *   versionCount: number,
-   *   reviewCount: number,
-   *   checksum?: string,
-   *   resumed: boolean,
-   * }>} 
-   */
-  async migrateLegacyKnowledgeSnapshot({
-    generationId,
-    activate = false,
-    onProgress,
-  } = {}) {
-    requireNonEmptyString(generationId, 'generationId');
-    if (onProgress !== undefined && typeof onProgress !== 'function') {
-      throw new TypeError('onProgress must be a function when provided.');
-    }
-
-    const barrier = await acquireLegacyKnowledgeWriteBarrier(this.database);
-    const renewBarrier = () => renewLegacyKnowledgeWriteBarrier(this.database, barrier);
-    try {
-      const legacyStores = [
-        'knowledge',
-        'knowledgeVersions',
-        'knowledgeReviews',
-      ];
-      for (const storeName of legacyStores) {
-        if (!this.database.objectStoreNames.contains(storeName)) {
-          throw new Error('Legacy knowledge store is missing: ' + storeName);
-        }
-      }
-
-      const sourceRevision = await getLegacyKnowledgeWriteRevision(this.database);
-      const checkpointKey = 'knowledge:generation-migration:' + generationId;
-      const metadataTransaction = this.database.transaction(this.metadataStore, 'readonly');
-      const metadataDone = generationTransactionResult(metadataTransaction);
-      let checkpointRecord = await generationRequestResult(
-        metadataTransaction.objectStore(this.metadataStore).get(checkpointKey)
-      );
-      await metadataDone;
-
-      const lifecycle = this;
-      let manifest = await lifecycle.getManifest(generationId);
-      if (manifest && ['building', 'validating'].includes(manifest.state) &&
-        checkpointRecord && checkpointRecord.value?.sourceRevision !== sourceRevision) {
-        // Writes may resume after a crashed tab's lease expires. A changed source
-        // revision invalidates the partial snapshot, so discard it and recopy.
-        await lifecycle.deleteGeneration(generationId);
-        const reset = this.database.transaction(this.metadataStore, 'readwrite');
-        const resetDone = generationTransactionResult(reset);
-        reset.objectStore(this.metadataStore).delete(checkpointKey);
-        await resetDone;
-        checkpointRecord = null;
-        manifest = null;
-      }
-      if (manifest && ['ready', 'active', 'retained'].includes(manifest.state)) {
-        let completedState = manifest.state;
-        if (activate && completedState === 'ready') {
-          await lifecycle.activateGeneration(generationId);
-          completedState = 'active';
-        }
-        if (checkpointRecord) {
-          await renewBarrier();
-          const cleanup = this.database.transaction(this.metadataStore, 'readwrite');
-          const cleanupDone = generationTransactionResult(cleanup);
-          cleanup.objectStore(this.metadataStore).delete(checkpointKey);
-          await cleanupDone;
-        }
-        return {
-          generationId,
-          state: completedState,
-          recordCount: manifest.recordCount,
-          versionCount: manifest.versionCount,
-          reviewCount: manifest.reviewCount,
-          checksum: manifest.checksum,
-          resumed: Boolean(checkpointRecord),
-        };
-      }
-      if (!manifest) {
-        await lifecycle.createGeneration({
-          generationId,
-          reason: 'legacy-v13-migration',
-        });
-        // A checkpoint without its generation cannot prove that copied rows
-        // still exist. Restart from the first legacy key rather than skipping data.
-        checkpointRecord = null;
-      } else if (!['building', 'validating'].includes(manifest.state)) {
-        throw new Error('Generation is not resumable from state: ' + manifest.state);
-      }
-
-      const repository = new GenerationKnowledgeRepository(this.database, generationId);
-      let checkpoint = checkpointRecord?.value;
-      if (!checkpoint || checkpoint.generationId !== generationId) {
-        checkpoint = { generationId, sourceRevision, phase: 0, afterKey: null, copied: { records: 0, versions: 0, reviews: 0 } };
-      }
-
-      await this._copyLegacyPhasesWithCheckpoint(repository, {
-        generationId,
-        checkpoint,
-        checkpointKey,
-        onProgress,
-        beforeBatch: renewBarrier,
-      });
-
-      await renewBarrier();
-      const {
-        expectedRecordCount,
-        expectedVersionCount,
-        expectedReviewCount,
-        sourceCounts,
-      } = await this._countLegacySnapshotTotals();
-
-      const ready = await lifecycle.markGenerationReady(generationId, {
-        expectedRecordCount,
-        expectedVersionCount,
-        expectedReviewCount,
-        sourceCounts,
-        beforeChecksumBatch: renewBarrier,
-      });
-
-      const cleanup = this.database.transaction(this.metadataStore, 'readwrite');
-      const cleanupDone = generationTransactionResult(cleanup);
-      cleanup.objectStore(this.metadataStore).delete(checkpointKey);
-      await cleanupDone;
-
-      if (activate) {
-        await renewBarrier();
-        await lifecycle.activateGeneration(generationId);
-      }
-      return {
-        generationId,
-        state: activate ? 'active' : ready.state,
-        recordCount: ready.recordCount,
-        versionCount: ready.versionCount,
-        reviewCount: ready.reviewCount,
-        checksum: ready.checksum,
-        resumed: Boolean(checkpointRecord),
-      };
-    } finally {
-      await releaseLegacyKnowledgeWriteBarrier(this.database, barrier);
-    }
-  }
-
-  /**
    * Calculate a stable SHA-256 checksum over a generation's canonical records,
    * inverted indexes, versions, and review proposals using a fixed page size.
    * The fixed page size makes the checksum independent of caller configuration.
@@ -892,6 +736,7 @@ export class GenerationLifecycleManager {
     extraMetadataPuts = [],
     deleteMetadataKeys = [],
     rollback = false,
+    checkWriteBarrier = false,
     abortMessage,
   }) {
     requireNonEmptyString(generationId, 'generationId');
@@ -909,13 +754,17 @@ export class GenerationLifecycleManager {
     let nextCutover = null;
     const currentRequest = metadata.get(GENERATION_ACTIVE_POINTER_KEY);
     const targetRequest = manifests.get(generationId);
-    const cutoverRequest = cutover ? metadata.get(GENERATION_CUTOVER_KEY) : null;
+    const barrierRequest = checkWriteBarrier ? metadata.get(LEGACY_KNOWLEDGE_WRITE_BARRIER_KEY) : null;
     Promise.all([
       generationRequestResult(currentRequest),
       generationRequestResult(targetRequest),
-      cutoverRequest ? generationRequestResult(cutoverRequest) : Promise.resolve(null),
+      barrierRequest ? generationRequestResult(barrierRequest) : Promise.resolve(null),
     ])
-      .then(([current, target, existingCutoverEntry]) => {
+      .then(([current, target, barrierEntry]) => {
+        if (checkWriteBarrier && isWriteBarrierActive(barrierEntry?.value)) {
+          abortGenerationTransaction(transaction, 'Knowledge writes are paused for a generation migration.');
+          return;
+        }
         if (!target || target.state !== requiredState ||
           (disallowCurrentTarget && current?.generationId === generationId)) {
           transaction.abort();
@@ -934,13 +783,9 @@ export class GenerationLifecycleManager {
         pointer = { key: GENERATION_ACTIVE_POINTER_KEY, generationId, revision, updatedAt: timestamp };
         metadata.put(pointer);
         if (cutover && typeof cutover === 'object') {
-          const dualWriteLegacy = cutover.dualWriteLegacy !== undefined
-            ? Boolean(cutover.dualWriteLegacy)
-            : Boolean(existingCutoverEntry?.value?.dualWriteLegacy);
           nextCutover = {
             mode: 'generation',
             activeGenerationId: generationId,
-            dualWriteLegacy,
             ...(cutover.reason ? { reason: cutover.reason } : {}),
             updatedAt: timestamp,
           };
@@ -983,12 +828,13 @@ export class GenerationLifecycleManager {
     return pointer;
   }
 
-  /** @param {{ activatedAt?: string, cutover?: { dualWriteLegacy?: boolean, reason?: string } | null, extraMetadataPuts?: Array<{ key: string, value: unknown }>, deleteMetadataKeys?: string[] }} [options] */
+  /** @param {{ activatedAt?: string, cutover?: { reason?: string } | null, extraMetadataPuts?: Array<{ key: string, value: unknown }>, deleteMetadataKeys?: string[], checkWriteBarrier?: boolean }} [options] */
   async activateGeneration(generationId, {
     activatedAt = new Date().toISOString(),
     cutover = null,
     extraMetadataPuts = [],
     deleteMetadataKeys = [],
+    checkWriteBarrier = false,
   } = {}) {
     return this._switchActiveGeneration(generationId, {
       timestamp: activatedAt,
@@ -996,11 +842,12 @@ export class GenerationLifecycleManager {
       cutover,
       extraMetadataPuts,
       deleteMetadataKeys,
+      checkWriteBarrier,
       abortMessage: 'Generation activation was aborted.',
     });
   }
 
-  /** @param {{ rolledBackAt?: string, cutover?: { dualWriteLegacy?: boolean, reason?: string } | null }} [options] */
+  /** @param {{ rolledBackAt?: string, cutover?: { reason?: string } | null }} [options] */
   async rollbackGeneration(generationId, {
     rolledBackAt = new Date().toISOString(),
     cutover = null,
@@ -1133,524 +980,6 @@ export class GenerationLifecycleManager {
     };
   }
 
-  async _copyLegacyPhasesWithCheckpoint(repository, {
-    generationId,
-    checkpoint,
-    checkpointKey,
-    onProgress,
-    beforeBatch,
-  }) {
-    const phases = [
-      { storeName: 'knowledge', target: 'records' },
-      { storeName: 'knowledgeVersions', target: 'versions' },
-      { storeName: 'knowledgeReviews', target: 'reviews' },
-    ];
-    const persistCheckpoint = async () => {
-      const tx = this.database.transaction(this.metadataStore, 'readwrite');
-      const done = generationTransactionResult(tx);
-      tx.objectStore(this.metadataStore).put({
-        key: checkpointKey,
-        value: checkpoint,
-        updatedAt: new Date().toISOString(),
-      });
-      await done;
-    };
-
-    await persistCheckpoint();
-    while (checkpoint.phase < phases.length) {
-      await beforeBatch?.();
-      const phase = phases[checkpoint.phase];
-      const tx = this.database.transaction(phase.storeName, 'readonly');
-      const done = generationTransactionResult(tx);
-      const store = tx.objectStore(phase.storeName);
-      const range = checkpoint.afterKey === null
-        ? undefined
-        : IDBKeyRange.lowerBound(checkpoint.afterKey, true);
-      const [rows, keys] = await Promise.all([
-        generationRequestResult(store.getAll(range, this.batchSize)),
-        generationRequestResult(store.getAllKeys(range, this.batchSize)),
-      ]);
-      await done;
-
-      if (!rows.length) {
-        checkpoint.phase += 1;
-        checkpoint.afterKey = null;
-        await persistCheckpoint();
-        continue;
-      }
-
-      if (phase.target === 'records') {
-        await repository.putRecords(rows);
-      } else if (phase.target === 'versions') {
-        await repository.putVersions(rows);
-      } else {
-        await repository.putReviewProposals(rows);
-      }
-
-      checkpoint.afterKey = keys.at(-1);
-      checkpoint.copied[phase.target] += rows.length;
-      await persistCheckpoint();
-      await onProgress?.({
-        generationId,
-        phase: phase.target,
-        copied: checkpoint.copied[phase.target],
-        phaseIndex: checkpoint.phase,
-      });
-    }
-  }
-
-  async _countLegacySnapshotTotals() {
-    const tx = this.database.transaction(['knowledge', 'knowledgeVersions', 'knowledgeReviews'], 'readonly');
-    const done = generationTransactionResult(tx);
-    const legacyKnowledge = tx.objectStore('knowledge');
-    const [expectedRecordCount, expectedVersionCount, expectedReviewCount, ...sourceCountsList] =
-      await Promise.all([
-        generationRequestResult(legacyKnowledge.count()),
-        generationRequestResult(tx.objectStore('knowledgeVersions').count()),
-        generationRequestResult(tx.objectStore('knowledgeReviews').count()),
-        ...KNOWLEDGE_SOURCES.map((source) => generationRequestResult(
-          legacyKnowledge.index('source').count(source)
-        )),
-      ]);
-    await done;
-    return {
-      expectedRecordCount,
-      expectedVersionCount,
-      expectedReviewCount,
-      sourceCounts: Object.fromEntries(KNOWLEDGE_SOURCES.map((source, index) => [
-        source,
-        sourceCountsList[index],
-      ])),
-    };
-  }
-
-  /**
-   * Non-blocking dual-write migration using the replayable legacy mutation journal.
-   * Holds the write barrier only briefly at startup (to set the high-water anchor)
-   * and at final catch-up + verification, allowing tabs to continue writing while
-   * bulk copy runs.
-   *
-   * @param {{
-   *   generationId: string,
-   *   activate?: boolean,
-   *   checkQuota?: boolean,
-   *   onProgress?: (progress: Record<string, unknown>) => void | Promise<void>,
-   * }} [options]
-   */
-  async migrateLegacyWithDualWrite({
-    generationId,
-    activate = false,
-    checkQuota = true,
-    onProgress,
-  } = {}) {
-    requireNonEmptyString(generationId, 'generationId');
-    if (onProgress !== undefined && typeof onProgress !== 'function') {
-      throw new TypeError('onProgress must be a function when provided.');
-    }
-
-    const legacyStores = ['knowledge', 'knowledgeVersions', 'knowledgeReviews'];
-    for (const storeName of legacyStores) {
-      if (!this.database.objectStoreNames.contains(storeName)) {
-        throw new Error('Legacy knowledge store is missing: ' + storeName);
-      }
-    }
-
-    if (checkQuota) {
-      const estimateTx = this.database.transaction(legacyStores, 'readonly');
-      const estimateDone = generationTransactionResult(estimateTx);
-      const [recCount, verCount, revCount] = await Promise.all([
-        generationRequestResult(estimateTx.objectStore('knowledge').count()),
-        generationRequestResult(estimateTx.objectStore('knowledgeVersions').count()),
-        generationRequestResult(estimateTx.objectStore('knowledgeReviews').count()),
-      ]);
-      await estimateDone;
-      // Approximate per-record footprint with postings + history (~2.5 KB/record).
-      await checkStorageQuotaForBytes(recCount * 2560 + verCount * 1024 + revCount * 1024);
-    }
-
-    const checkpointKey = `${GENERATION_MIGRATION_PREFIX}${generationId}`;
-    const repository = new GenerationKnowledgeRepository(this.database, generationId, {
-      metadataStore: this.metadataStore,
-    });
-
-    // Phase 1: Establish dual-write anchor under short barrier lease.
-    const startBarrier = await acquireLegacyKnowledgeWriteBarrier(this.database);
-    let dualWriteStartRevision;
-    try {
-      const manifest = await this.getManifest(generationId);
-      if (manifest && ['ready', 'active', 'retained'].includes(manifest.state)) {
-        if (activate && manifest.state === 'ready') {
-          await this.activateGeneration(generationId);
-        }
-        return {
-          generationId,
-          state: activate ? 'active' : manifest.state,
-          recordCount: manifest.recordCount,
-          versionCount: manifest.versionCount,
-          reviewCount: manifest.reviewCount,
-          checksum: manifest.checksum,
-          resumed: true,
-        };
-      }
-      dualWriteStartRevision = await getLegacyKnowledgeWriteRevision(this.database);
-      if (!manifest) {
-        await this.createGeneration({
-          generationId,
-          reason: 'dual-write-migration',
-        });
-      } else if (!['building', 'validating'].includes(manifest.state)) {
-        throw new Error('Generation is not resumable from state: ' + manifest.state);
-      }
-
-      const initTx = this.database.transaction(this.metadataStore, 'readwrite');
-      const initDone = generationTransactionResult(initTx);
-      const metaStore = initTx.objectStore(this.metadataStore);
-      const existingDualWrite = await generationRequestResult(metaStore.get(LEGACY_KNOWLEDGE_DUAL_WRITE_KEY));
-      if (!existingDualWrite?.value?.active || existingDualWrite.value.generationId !== generationId) {
-        metaStore.put({
-          key: LEGACY_KNOWLEDGE_DUAL_WRITE_KEY,
-          value: {
-            generationId,
-            active: true,
-            startRevision: dualWriteStartRevision,
-            appliedRevision: dualWriteStartRevision,
-            startedAt: new Date().toISOString(),
-          },
-          updatedAt: new Date().toISOString(),
-        });
-      }
-      await initDone;
-    } finally {
-      await releaseLegacyKnowledgeWriteBarrier(this.database, startBarrier);
-    }
-
-    // Phase 2: Resumable unblocked bulk snapshot copy.
-    const metaRead = this.database.transaction(this.metadataStore, 'readonly');
-    const metaReadDone = generationTransactionResult(metaRead);
-    const existingCp = await generationRequestResult(metaRead.objectStore(this.metadataStore).get(checkpointKey));
-    const dwRecord = await generationRequestResult(metaRead.objectStore(this.metadataStore).get(LEGACY_KNOWLEDGE_DUAL_WRITE_KEY));
-    await metaReadDone;
-
-    let checkpoint = existingCp?.value?.generationId === generationId
-      ? existingCp.value
-      : {
-        generationId,
-        phase: 0,
-        afterKey: null,
-        copied: { records: 0, versions: 0, reviews: 0 },
-        appliedRevision: dwRecord?.value?.appliedRevision ?? dualWriteStartRevision,
-      };
-    await this._copyLegacyPhasesWithCheckpoint(repository, {
-      generationId,
-      checkpoint,
-      checkpointKey,
-      onProgress,
-    });
-
-    // Phase 3: Short write-barrier fence to drain & replay every journal entry up to high-water revision.
-    const finalBarrier = await acquireLegacyKnowledgeWriteBarrier(this.database);
-    const renewFinal = () => renewLegacyKnowledgeWriteBarrier(this.database, finalBarrier);
-    try {
-      const highWaterRevision = await getLegacyKnowledgeWriteRevision(this.database);
-      const journalTx = this.database.transaction(this.metadataStore, 'readonly');
-      const journalDone = generationTransactionResult(journalTx);
-      const journalRange = IDBKeyRange.bound(
-        GENERATION_JOURNAL_PREFIX,
-        `${GENERATION_JOURNAL_PREFIX}\uffff`,
-        false,
-        false,
-      );
-      const journalRows = await generationRequestResult(journalTx.objectStore(this.metadataStore).getAll(journalRange));
-      await journalDone;
-
-      const sortedEntries = journalRows
-        .map((row) => ({ key: row.key, value: row.value }))
-        .filter((item) => item.value && item.value.revision > checkpoint.appliedRevision && item.value.revision <= highWaterRevision)
-        .sort((a, b) => a.value.revision - b.value.revision);
-
-      let needsFullReconcile = false;
-      const sourceReconciles = new Set();
-      for (const { value: entry } of sortedEntries) {
-        await renewFinal();
-        if (entry.op === 'untracked_legacy_tx' || entry.op === 'commitRestore' || entry.op === 'rebuildEmbedding' || entry.op === 'clearEmbedding') {
-          needsFullReconcile = true;
-          break;
-        }
-        if (entry.op === 'replaceSource') {
-          if (entry.source) sourceReconciles.add(entry.source);
-          else needsFullReconcile = true;
-          checkpoint.appliedRevision = entry.revision;
-          continue;
-        }
-        if (entry.op === 'replacePack' || entry.op === 'removePack') {
-          sourceReconciles.add('pack');
-          checkpoint.appliedRevision = entry.revision;
-          continue;
-        }
-        await this._replayJournalEntry(repository, entry);
-        checkpoint.appliedRevision = entry.revision;
-      }
-      if (!needsFullReconcile && sourceReconciles.size > 0) {
-        for (const source of sourceReconciles) {
-          await this._reconcileLegacySourceIntoGeneration(repository, source, renewFinal);
-        }
-      }
-
-      if (needsFullReconcile || sortedEntries.length > 0) {
-        await renewFinal();
-        if (needsFullReconcile) {
-          await this._reconcileLegacySnapshotIntoGeneration(repository, renewFinal);
-          checkpoint.appliedRevision = highWaterRevision;
-        } else {
-          // Verify high-water parity against legacy counts; reconcile if concurrent phase-2 writes touched copied rows.
-          const verifyTx = this.database.transaction(legacyStores, 'readonly');
-          const verifyDone = generationTransactionResult(verifyTx);
-          const [legacyRecs, legacyVers, legacyRevs] = await Promise.all([
-            generationRequestResult(verifyTx.objectStore('knowledge').count()),
-            generationRequestResult(verifyTx.objectStore('knowledgeVersions').count()),
-            generationRequestResult(verifyTx.objectStore('knowledgeReviews').count()),
-          ]);
-          await verifyDone;
-          const genRecs = await repository.countRecords();
-          if (genRecs !== legacyRecs) {
-            await this._reconcileLegacySnapshotIntoGeneration(repository, renewFinal);
-          } else {
-            // Check version/review counts match or reconcile missing history rows cleanly.
-            const genHistoryTx = this.database.transaction([
-              GENERATION_STORE_NAMES.versions,
-              GENERATION_STORE_NAMES.reviews,
-            ], 'readonly');
-            const genHistoryDone = generationTransactionResult(genHistoryTx);
-            const [genVers, genRevs] = await Promise.all([
-              generationRequestResult(genHistoryTx.objectStore(GENERATION_STORE_NAMES.versions)
-                .index('generationSource').count(IDBKeyRange.bound([generationId, ''], [generationId, '\uffff']))),
-              generationRequestResult(genHistoryTx.objectStore(GENERATION_STORE_NAMES.reviews)
-                .index('generationStatus').count(IDBKeyRange.bound([generationId, ''], [generationId, '\uffff']))),
-            ]);
-            await genHistoryDone;
-            if (genVers !== legacyVers || genRevs !== legacyRevs) {
-              await this._reconcileLegacySnapshotIntoGeneration(repository, renewFinal);
-            }
-          }
-        }
-      }
-
-      const {
-        expectedRecordCount,
-        expectedVersionCount,
-        expectedReviewCount,
-        sourceCounts,
-      } = await this._countLegacySnapshotTotals();
-
-      const ready = await this.markGenerationReady(generationId, {
-        expectedRecordCount,
-        expectedVersionCount,
-        expectedReviewCount,
-        sourceCounts,
-        beforeChecksumBatch: renewFinal,
-      });
-
-      const cleanupTx = this.database.transaction(this.metadataStore, 'readwrite');
-      const cleanupDone = generationTransactionResult(cleanupTx);
-      const cleanupStore = cleanupTx.objectStore(this.metadataStore);
-      cleanupStore.delete(LEGACY_KNOWLEDGE_DUAL_WRITE_KEY);
-      cleanupStore.delete(checkpointKey);
-      for (const row of journalRows) {
-        if (row.value?.revision <= highWaterRevision) {
-          cleanupStore.delete(row.key);
-        }
-      }
-      await cleanupDone;
-
-      if (activate) {
-        await renewFinal();
-        await this.activateGeneration(generationId);
-      }
-
-      return {
-        generationId,
-        state: activate ? 'active' : ready.state,
-        recordCount: ready.recordCount,
-        versionCount: ready.versionCount,
-        reviewCount: ready.reviewCount,
-        checksum: ready.checksum,
-        highWaterRevision,
-        replayedEntries: sortedEntries.length,
-        resumed: Boolean(existingCp),
-      };
-    } finally {
-      await releaseLegacyKnowledgeWriteBarrier(this.database, finalBarrier);
-    }
-  }
-
-  async _replayJournalEntry(repository, entry) {
-    switch (entry.op) {
-      case 'putRecord':
-        await this._reconcileLegacyRecordVersionsReviews(
-          repository,
-          entry.source || entry.record?.source || 'learned',
-          entry.record?.id || entry.recordId,
-        );
-        break;
-      case 'putRecords':
-        await repository.putRecords(entry.records || [], {
-          source: entry.source || 'pack',
-          conflictPolicy: entry.conflictPolicy || 'replace',
-          respectVerified: entry.respectVerified !== false,
-        });
-        break;
-      case 'deleteRecord':
-        await this._reconcileLegacyRecordVersionsReviews(
-          repository,
-          entry.source || 'learned',
-          entry.recordId,
-        );
-        break;
-      case 'mergeHistory':
-        await repository.mergeHistory({ versions: entry.versions || [], reviews: entry.reviews || [] });
-        break;
-      case 'createReviewProposal':
-      case 'resolveReviewProposal':
-        await this._reconcileLegacyRecordVersionsReviews(repository, entry.source || 'learned', entry.recordId);
-        break;
-      default:
-        break;
-    }
-  }
-
-  async _reconcileLegacyRecordVersionsReviews(repository, source, recordId) {
-    if (!recordId) return;
-    const tx = this.database.transaction(['knowledge', 'knowledgeVersions', 'knowledgeReviews'], 'readonly');
-    const done = generationTransactionResult(tx);
-    const [rec, vers, revs] = await Promise.all([
-      generationRequestResult(tx.objectStore('knowledge').get([source, recordId])),
-      generationRequestResult(tx.objectStore('knowledgeVersions').index('sourceRecord').getAll([source, recordId])),
-      generationRequestResult(tx.objectStore('knowledgeReviews').index('sourceRecord').getAll([source, recordId])),
-    ]);
-    await done;
-    if (rec) {
-      await repository.putRecords([rec], { conflictPolicy: 'replace', respectVerified: false });
-    } else {
-      await repository.deleteRecord(source, recordId);
-    }
-    const delTx = this.database.transaction([GENERATION_STORE_NAMES.versions, GENERATION_STORE_NAMES.manifests], 'readwrite');
-    const delDone = generationTransactionResult(delTx);
-    guardGenerationWritable(delTx, repository.generationId);
-    const vStore = delTx.objectStore(GENERATION_STORE_NAMES.versions);
-    const existingVers = await generationRequestResult(vStore.index('generationRecord').getAllKeys([repository.generationId, source, recordId]));
-    for (const k of existingVers) vStore.delete(k);
-    for (const v of vers) vStore.put({ ...v, generationId: repository.generationId });
-    await delDone;
-
-    const rTx = this.database.transaction([GENERATION_STORE_NAMES.reviews, GENERATION_STORE_NAMES.manifests], 'readwrite');
-    const rDone = generationTransactionResult(rTx);
-    guardGenerationWritable(rTx, repository.generationId);
-    const rStore = rTx.objectStore(GENERATION_STORE_NAMES.reviews);
-    const existingRevs = await generationRequestResult(rStore.index('generationSourceRecord').getAllKeys([repository.generationId, source, recordId]));
-    for (const k of existingRevs) rStore.delete(k);
-    for (const r of revs) rStore.put({ ...r, generationId: repository.generationId });
-    await rDone;
-  }
-
-  async _reconcileLegacySourceIntoGeneration(repository, source, renewBarrier) {
-    const generationId = repository.generationId;
-    while (true) {
-      await renewBarrier?.();
-      const tx = this.database.transaction(GENERATION_STORE_NAMES.records, 'readonly');
-      const done = generationTransactionResult(tx);
-      const store = tx.objectStore(GENERATION_STORE_NAMES.records);
-      const existing = await generationRequestResult(
-        store.index('generationSource').getAll(IDBKeyRange.only([generationId, source]), this.batchSize)
-      );
-      await done;
-      if (!existing.length) break;
-      for (const rec of existing) {
-        await repository.deleteRecord(source, rec.id);
-      }
-      if (existing.length < this.batchSize) break;
-    }
-    while (true) {
-      await renewBarrier?.();
-      const vTx = this.database.transaction(GENERATION_STORE_NAMES.versions, 'readwrite');
-      const vDone = generationTransactionResult(vTx);
-      const vStore = vTx.objectStore(GENERATION_STORE_NAMES.versions);
-      const vKeys = await generationRequestResult(
-        vStore.index('generationSource').getAllKeys(IDBKeyRange.only([generationId, source]), this.batchSize)
-      );
-      for (const k of vKeys) vStore.delete(k);
-      await vDone;
-      if (vKeys.length < this.batchSize) break;
-    }
-    for (const [legacyStore, target] of [
-      ['knowledge', 'records'],
-      ['knowledgeVersions', 'versions'],
-    ]) {
-      let afterKey = null;
-      while (true) {
-        await renewBarrier?.();
-        const tx = this.database.transaction(legacyStore, 'readonly');
-        const done = generationTransactionResult(tx);
-        const store = tx.objectStore(legacyStore);
-        const lower = afterKey === null
-          ? (target === 'records' ? [source, ''] : [source, '', ''])
-          : afterKey;
-        const upper = target === 'records' ? [source, '\uffff'] : [source, '\uffff', '\uffff'];
-        const range = IDBKeyRange.bound(lower, upper, afterKey !== null, false);
-        const [rows, keys] = await Promise.all([
-          generationRequestResult(store.getAll(range, this.batchSize)),
-          generationRequestResult(store.getAllKeys(range, this.batchSize)),
-        ]);
-        await done;
-        if (!rows.length) break;
-        if (target === 'records') await repository.putRecords(rows);
-        else await repository.putVersions(rows);
-        afterKey = keys.at(-1);
-        if (rows.length < this.batchSize) break;
-      }
-    }
-  }
-
-  async _reconcileLegacySnapshotIntoGeneration(repository, renewBarrier) {
-    const generationId = repository.generationId;
-    for (const storeName of GENERATION_DATA_STORES) {
-      while (true) {
-        await renewBarrier?.();
-        const tx = this.database.transaction(storeName, 'readwrite');
-        const done = generationTransactionResult(tx);
-        const store = tx.objectStore(storeName);
-        const keys = await generationRequestResult(store.getAllKeys(generationStoreRange(storeName, generationId), this.batchSize));
-        for (const key of keys) store.delete(key);
-        await done;
-        if (keys.length < this.batchSize) break;
-      }
-    }
-    for (const [legacyStore, target] of [
-      ['knowledge', 'records'],
-      ['knowledgeVersions', 'versions'],
-      ['knowledgeReviews', 'reviews'],
-    ]) {
-      let afterKey = null;
-      while (true) {
-        await renewBarrier?.();
-        const tx = this.database.transaction(legacyStore, 'readonly');
-        const done = generationTransactionResult(tx);
-        const store = tx.objectStore(legacyStore);
-        const range = afterKey === null ? undefined : IDBKeyRange.lowerBound(afterKey, true);
-        const [rows, keys] = await Promise.all([
-          generationRequestResult(store.getAll(range, this.batchSize)),
-          generationRequestResult(store.getAllKeys(range, this.batchSize)),
-        ]);
-        await done;
-        if (!rows.length) break;
-        if (target === 'records') await repository.putRecords(rows);
-        else if (target === 'versions') await repository.putVersions(rows);
-        else await repository.putReviewProposals(rows);
-        afterKey = keys.at(-1);
-        if (rows.length < this.batchSize) break;
-      }
-    }
-  }
-
   async cleanupOldGenerations({ retainCount = 1 } = {}) {
     if (!Number.isInteger(retainCount) || retainCount < 0 || retainCount > 10) {
       throw new RangeError('retainCount must be an integer between 0 and 10.');
@@ -1698,20 +1027,14 @@ export class GenerationLifecycleManager {
     const completed = generationTransactionResult(transaction);
     const metadata = transaction.objectStore(this.metadataStore);
     const manifests = transaction.objectStore(GENERATION_STORE_NAMES.manifests);
-    const [pointer, manifest, dualWrite] = await Promise.all([
+    const [pointer, manifest] = await Promise.all([
       generationRequestResult(metadata.get(GENERATION_ACTIVE_POINTER_KEY)),
       generationRequestResult(manifests.get(generationId)),
-      generationRequestResult(metadata.get(LEGACY_KNOWLEDGE_DUAL_WRITE_KEY)),
     ]);
     if (pointer?.generationId === generationId) {
       transaction.abort();
       await completed.catch(() => {});
       throw new Error('Cannot delete the active generation.');
-    }
-    if (dualWrite?.value?.active && dualWrite.value.generationId === generationId) {
-      transaction.abort();
-      await completed.catch(() => {});
-      throw new Error('Cannot delete a generation while a dual-write migration targets it.');
     }
     if (!manifest) {
       transaction.abort();
@@ -1743,7 +1066,6 @@ export class GenerationLifecycleManager {
     removeManifest.objectStore(GENERATION_STORE_NAMES.manifests).delete(generationId);
     if (this.database.objectStoreNames.contains(this.metadataStore)) {
       removeManifest.objectStore(this.metadataStore).delete(`${GENERATION_CLEANUP_PREFIX}${generationId}`);
-      removeManifest.objectStore(this.metadataStore).delete(`${GENERATION_MIGRATION_PREFIX}${generationId}`);
     }
     await removeDone;
     return true;
@@ -1798,6 +1120,11 @@ export class GenerationKnowledgeRepository {
       expectedPointerRevision: this.expectedPointerRevision,
       metadataStore: this.metadataStore,
     });
+  }
+
+  async _assertWriteBarrierClear() {
+    if (!this.allowActiveWrites) return;
+    return assertWriteBarrierClear(this.database, this.metadataStore);
   }
 
   _guardRead(transaction) {
@@ -1904,7 +1231,10 @@ export class GenerationKnowledgeRepository {
       return { ...normalized, generationId: this.generationId };
     });
 
-    if (prepared.length === 0) return { written: 0, skipped: 0, batches: 0 };
+    if (prepared.length === 0) {
+      await this._assertWriteBarrierClear();
+      return { written: 0, skipped: 0, batches: 0 };
+    }
     const pretrainedMetadata = await this._getPretrainedMetadata();
     let written = 0;
     let skipped = 0;
@@ -2507,29 +1837,35 @@ export class GenerationKnowledgeRepository {
     ]);
     const transaction = this.database.transaction(storeNames, 'readwrite');
     const completed = generationTransactionResult(transaction);
-    this._guardWrite(transaction);
-    transaction.objectStore(GENERATION_STORE_NAMES.records)
-      .delete([this.generationId, source, recordId]);
-
-    const versionsStore = transaction.objectStore(GENERATION_STORE_NAMES.versions);
-    const versionsRequest = versionsStore.index('generationRecord')
-      .getAll([this.generationId, source, recordId]);
-    versionsRequest.onerror = () => abortGenerationTransaction(transaction, 'Failed to read record versions.');
-    versionsRequest.onsuccess = () => {
-      for (const version of versionsRequest.result) {
-        if (version.status === 'active') {
-          versionsStore.put({ ...version, status: 'superseded' });
+    completed.catch(() => {});
+    try {
+      this._guardWrite(transaction);
+      const versionsStore = transaction.objectStore(GENERATION_STORE_NAMES.versions);
+      const versionsRequest = versionsStore.index('generationRecord')
+        .getAll([this.generationId, source, recordId]);
+      versionsRequest.onerror = () => abortGenerationTransaction(transaction, 'Failed to read record versions.');
+      versionsRequest.onsuccess = () => {
+        for (const version of versionsRequest.result) {
+          if (version.status === 'active') {
+            versionsStore.put({ ...version, status: 'superseded' });
+          }
         }
-      }
-    };
-
-    for (const storeName of GENERATION_POSTING_STORES) {
-      const postingStore = transaction.objectStore(storeName);
-      const oldRows = postingStore.index('record').getAll(IDBKeyRange.only(recordKey));
-      oldRows.onerror = () => abortGenerationTransaction(transaction, 'Failed to clear record postings.');
-      oldRows.onsuccess = () => {
-        for (const row of oldRows.result) postingStore.delete(row.key);
       };
+
+      for (const storeName of GENERATION_POSTING_STORES) {
+        const postingStore = transaction.objectStore(storeName);
+        const oldRows = postingStore.index('record').getAll(IDBKeyRange.only(recordKey));
+        oldRows.onerror = () => abortGenerationTransaction(transaction, 'Failed to clear record postings.');
+        oldRows.onsuccess = () => {
+          for (const row of oldRows.result) postingStore.delete(row.key);
+        };
+      }
+
+      transaction.objectStore(GENERATION_STORE_NAMES.records)
+        .delete([this.generationId, source, recordId]);
+    } catch (error) {
+      abortGenerationTransaction(transaction, error?.message || 'Generation delete aborted.');
+      throw error;
     }
 
     await completed;
@@ -3416,6 +2752,7 @@ export class GenerationKnowledgeRepository {
     if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 128) {
       throw new RangeError('batchSize must be between 1 and 128.');
     }
+    await this._assertWriteBarrierClear();
     const embedding = await import('../../engines/retrieval/pretrainedEmbedding.js');
     const total = await this.countRecords();
     let processed = 0;
@@ -3498,6 +2835,7 @@ export class GenerationKnowledgeRepository {
     if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 1000) {
       throw new RangeError('batchSize must be between 1 and 1000.');
     }
+    await this._assertWriteBarrierClear();
     const total = await this.countRecords();
     if (this._hasMetadataStore()) {
       await this.setKnowledgeMetadata('pretrained-embedding-v1', { ready: false, indexed: 0 });

@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { ChatInput, ChatSidebar, MessageBubble } from './features/chat/ChatComponents.jsx';
@@ -10,15 +11,15 @@ import {
   LLM_SYSTEM_PROMPT,
   normalizeConversationHistory,
 } from './engines/llm/modelCatalog.js';
-import { createLLMClient } from './infrastructure/workers/workerClients.js';
+import { createKnowledgeSearchClient, createLLMClient } from './infrastructure/workers/workerClients.js';
+import { useModelRuntime } from './features/models/useModelRuntime.js';
 import {
   createLearnedKnowledgeReviewProposal,
-  initializeLearnedKnowledgeRepository,
   saveLearnedKnowledgeRecord,
 } from './infrastructure/database/repositories.js';
 import { deleteKnowledgeDatabase } from './infrastructure/database/knowledgeDatabase.js';
 import {
-  CUSTOM_KNOWLEDGE_BASE_KEY,
+  CHAT_STORAGE_KEY,
   UNKNOWN_QUESTIONS_KEY,
   loadLearningSettings,
   saveLearningSettings,
@@ -1057,6 +1058,97 @@ describe('LLM worker generation protocol', () => {
       })
     );
   });
+
+  it('serializes load and remove-cache lifecycle commands and rejects concurrent generate with BUSY', async () => {
+    let releaseLoad;
+    const disposeMock = vi.fn().mockResolvedValue(undefined);
+    const loadedModelFn = Object.assign(vi.fn(), { dispose: disposeMock });
+    transformerMocks.pipeline.mockImplementationOnce(() => new Promise((resolve) => {
+      releaseLoad = () => resolve(loadedModelFn);
+    }));
+
+    const loadPromise = scope.dispatch({ requestId: 20, type: 'load', model: DEFAULT_LLM_MODEL });
+    const removePromise = scope.dispatch({ requestId: 21, type: 'remove-cache', model: DEFAULT_LLM_MODEL });
+
+    await scope.dispatch({ requestId: 22, type: 'generate', prompt: 'blocked while loading' });
+    expect(terminals(22)).toEqual([
+      {
+        requestId: 22,
+        type: 'error',
+        code: 'BUSY',
+        error: expect.stringMatching(/đang xử lý/i),
+      },
+    ]);
+
+    await vi.waitFor(() => {
+      expect(releaseLoad).toBeTypeOf('function');
+    });
+    expect(transformerMocks.clearPipelineCache).not.toHaveBeenCalled();
+    releaseLoad();
+    await Promise.all([loadPromise, removePromise]);
+
+    expect(terminals(20)).toEqual([]);
+    expect(scope.messages).toContainEqual(expect.objectContaining({ requestId: 20, type: 'loaded' }));
+    expect(disposeMock).toHaveBeenCalledTimes(1);
+    expect(transformerMocks.clearPipelineCache).toHaveBeenCalledTimes(1);
+    expect(scope.messages).toContainEqual(expect.objectContaining({ requestId: 21, type: 'cache-removed' }));
+  });
+
+  it('disposes a late-resolving WebGPU pipeline after stall timeout and switches to WASM', async () => {
+    vi.useFakeTimers();
+    try {
+      transformerMocks.getAvailableDtypes.mockResolvedValue(['q4f16', 'q4']);
+      let resolveLateWebGpu;
+      const lateWebGpuDispose = vi.fn().mockResolvedValue(undefined);
+      const lateWebGpuInstance = Object.assign(vi.fn(), { dispose: lateWebGpuDispose });
+
+      transformerMocks.pipeline
+        .mockImplementationOnce(() => new Promise((resolve) => {
+          resolveLateWebGpu = () => resolve(lateWebGpuInstance);
+        }))
+        .mockResolvedValueOnce(model);
+
+      const loadPromise = scope.dispatch({ requestId: 30, type: 'load', model: DEFAULT_LLM_MODEL });
+      await vi.advanceTimersByTimeAsync(45_000);
+      await loadPromise;
+
+      expect(scope.messages).toContainEqual(expect.objectContaining({
+        requestId: 30,
+        type: 'loaded',
+        device: 'wasm',
+        dtype: 'q4',
+      }));
+
+      resolveLateWebGpu();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(lateWebGpuDispose).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('interrupts active generation on unload and emits cancelled with stopped metadata', async () => {
+    await loadModel();
+    const running = scope.dispatch({ requestId: 40, type: 'generate', prompt: 'long stream' });
+    transformerMocks.streamers[0].callback_function('partial');
+
+    const unloadPromise = scope.dispatch({ requestId: 41, type: 'unload' });
+    await vi.waitFor(() => {
+      expect(transformerMocks.interrupts).toHaveLength(1);
+    });
+    rejectGeneration(new Error('interrupted during unload'));
+    await Promise.all([running, unloadPromise]);
+
+    expect(terminals(40)).toEqual([
+      expect.objectContaining({
+        requestId: 40,
+        type: 'cancelled',
+        stopped: true,
+      }),
+    ]);
+    expect(scope.messages).toContainEqual({ requestId: 41, type: 'unloaded' });
+  });
 });
 
 describe('WASM thread resolution and chat streaming optimization', () => {
@@ -1201,6 +1293,64 @@ describe('WASM thread resolution and chat streaming optimization', () => {
       expect(messages[messages.length - 1].isStreaming).toBe(false);
     });
     expect(messages[messages.length - 1].text).toBe('Xin chào bạn!');
+  });
+
+  it('respects live isTypingRef, isStreamingRef, isDataLoadingRef, and llmStatusRef without recreating createChatController', () => {
+    const isTypingRef = { current: false };
+    const isStreamingRef = { current: false };
+    const isDataLoadingRef = { current: true };
+    const llmStatusRef = { current: 'not-loaded' };
+    const setMessages = vi.fn();
+    const setIsTyping = vi.fn();
+
+    const controller = createChatController({
+      isTypingRef,
+      isStreamingRef,
+      isDataLoadingRef,
+      setMessages,
+      knowledgeData: { qaData: [] },
+      searchClientRef: { current: null },
+      indexReadyRef: { current: false },
+      clearAllTimers: vi.fn(),
+      setIsTyping,
+      setIsStreaming: vi.fn(),
+      appendBotReply: vi.fn(),
+      handleLearnCommand: vi.fn(),
+      handleImportButtonClick: vi.fn(),
+      handleExportButtonClick: vi.fn(),
+      clearLLMIdleUnload: vi.fn(),
+      thinkingTimerRef: { current: null },
+      llmStatusRef,
+      llmClientRef: { current: null },
+      setUnknownQuestions: vi.fn(),
+      startTypewriterReply: vi.fn(),
+      scheduleLLMIdleUnload: vi.fn(),
+      beginLLMGeneration: () => 1,
+      activeBotIdRef: { current: null },
+      setLLMState: vi.fn(),
+      isCurrentLLMGeneration: () => true,
+      stopStreamingCleanly: vi.fn(),
+      clearConversation: vi.fn(),
+    });
+
+    controller.handleSendMessage('Blocked while loading');
+    expect(setMessages).not.toHaveBeenCalled();
+
+    isDataLoadingRef.current = false;
+    isTypingRef.current = true;
+    controller.handleSendMessage('Blocked while typing');
+    expect(setMessages).not.toHaveBeenCalled();
+
+    isTypingRef.current = false;
+    isStreamingRef.current = true;
+    controller.handleSendMessage('Blocked while streaming');
+    expect(setMessages).not.toHaveBeenCalled();
+
+    isStreamingRef.current = false;
+    llmStatusRef.current = 'loaded';
+    controller.handleSendMessage('Ready to send');
+    expect(setMessages).toHaveBeenCalledTimes(1);
+    expect(setIsTyping).toHaveBeenCalledWith(true);
   });
 
   it('registers the COOP/COEP service worker from index.html and prevents infinite reloads when unsupported', async () => {
@@ -1657,6 +1807,68 @@ describe('LLM client worker bridge', () => {
     }));
     client.dispose();
   });
+
+  it('clears loadedModel state on unload and matching removeCache so subsequent NOT_READY does not auto-reload', async () => {
+    const client = createLLMClient();
+
+    // 1. Load -> removeCache -> generate rejects directly with NOT_READY without spawning reload worker
+    const loadPromise = client.load(DEFAULT_LLM_MODEL);
+    const worker = MockWorker.instances[0];
+    worker.emit('message', {
+      requestId: worker.messages[0].requestId,
+      type: 'loaded',
+      modelId: DEFAULT_LLM_MODEL.id,
+      device: 'wasm',
+      dtype: 'q4',
+    });
+    await loadPromise;
+
+    const removePromise = client.removeCache(DEFAULT_LLM_MODEL);
+    const removeReq = worker.messages[1];
+    worker.emit('message', { requestId: removeReq.requestId, type: 'cache-removed' });
+    await removePromise;
+
+    const afterRemoveGen = client.generate({ prompt: 'Sau khi xóa' });
+    const genReq = worker.messages[2];
+    worker.emit('message', {
+      requestId: genReq.requestId,
+      type: 'error',
+      code: 'NOT_READY',
+      error: 'Chưa nạp mô hình AI.',
+    });
+    await expect(afterRemoveGen).rejects.toThrow('Chưa nạp mô hình AI.');
+    expect(MockWorker.instances).toHaveLength(1);
+
+    // 2. Load -> unload -> generate must not auto-reload either
+    const secondLoad = client.load(DEFAULT_LLM_MODEL);
+    const secondLoadReq = worker.messages[3];
+    worker.emit('message', {
+      requestId: secondLoadReq.requestId,
+      type: 'loaded',
+      modelId: DEFAULT_LLM_MODEL.id,
+      device: 'wasm',
+      dtype: 'q4',
+    });
+    await secondLoad;
+
+    const unloadPromise = client.unload();
+    const unloadReq = worker.messages[4];
+    worker.emit('message', { requestId: unloadReq.requestId, type: 'unloaded' });
+    await unloadPromise;
+    expect(worker.terminated).toBe(true);
+
+    const afterUnloadGen = client.generate({ prompt: 'Sau khi giải phóng' });
+    const newWorker = MockWorker.instances[1];
+    newWorker.emit('message', {
+      requestId: newWorker.messages[0].requestId,
+      type: 'error',
+      code: 'NOT_READY',
+      error: 'Chưa nạp mô hình AI.',
+    });
+    await expect(afterUnloadGen).rejects.toThrow('Chưa nạp mô hình AI.');
+    expect(MockWorker.instances).toHaveLength(2);
+    client.dispose();
+  });
 });
 
 describe('learning conflict session and count persistence regressions', () => {
@@ -1720,7 +1932,6 @@ describe('learning conflict session and count persistence regressions', () => {
     saveLearningSettings({ learningCount: 5 });
 
     await deleteKnowledgeDatabase();
-    await initializeLearnedKnowledgeRepository({ legacyEntries: [] });
     await saveLearnedKnowledgeRecord({
       id: 'learn-seq-1',
       question: 'Câu hỏi rà soát 1?',
@@ -1927,14 +2138,19 @@ describe('upgraded UX features (citations, shortcuts, filters, preview, backup c
     expect(onCancelPendingBackup).toHaveBeenCalledOnce();
   });
 
-  it('exports backup cleanly with demi_atgt_custom_knowledge_base_v1 signature and appends soft warning note in chat for legacy data', async () => {
+  it('exports backup cleanly from Generation IndexedDB and appends soft warning note for malformed active localStorage keys', async () => {
     const fakeIdb = await import('fake-indexeddb');
     vi.stubGlobal('indexedDB', fakeIdb.indexedDB);
     vi.stubGlobal('IDBKeyRange', fakeIdb.IDBKeyRange);
     await deleteKnowledgeDatabase();
     window.localStorage.clear();
-    const baseSignature = JSON.stringify(demiKnowledgeData);
-    window.localStorage.setItem(CUSTOM_KNOWLEDGE_BASE_KEY, baseSignature);
+    await saveLearnedKnowledgeRecord({
+      id: 'ui-backup-learned-1',
+      question: 'Kiến thức đã học từ IndexedDB?',
+      answer: 'Được xuất trực tiếp từ Generation IndexedDB.',
+      keywords: ['indexeddb'],
+      status: 'approved',
+    });
 
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:demi-test');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
@@ -1965,27 +2181,20 @@ describe('upgraded UX features (citations, shortcuts, filters, preview, backup c
       expect(appendBotReply.mock.calls[0][0]).not.toContain('Lưu ý nhẹ');
       expect(setBackupNotice).toHaveBeenLastCalledWith(null);
 
-      // Now inject corrupted records inside demi_atgt_custom_knowledge_base_v1 and unknown questions and re-export
-      window.localStorage.setItem(UNKNOWN_QUESTIONS_KEY, '{broken-legacy-json');
-      window.localStorage.setItem(CUSTOM_KNOWLEDGE_BASE_KEY, JSON.stringify({
-        suggestedQuestions: [],
-        legalSources: [],
-        qaData: [
-          { id: 'ok-base', keywords: ['ok'], answer: 'Hợp lệ' },
-          { id: '', keywords: [], answer: '' },
-        ],
-      }));
+      // Inject malformed JSON inside active localStorage keys and re-export
+      window.localStorage.setItem(UNKNOWN_QUESTIONS_KEY, '{broken-unknown-json');
+      window.localStorage.setItem(CHAT_STORAGE_KEY, '{broken-chat-json');
       await management.handleBackupExport();
       expect(appendBotReply).toHaveBeenCalledTimes(2);
       expect(appendBotReply.mock.calls[1][0]).toContain('Đã tạo backup Demi đầy đủ');
       expect(appendBotReply.mock.calls[1][0]).toContain('Lưu ý nhẹ:');
       expect(appendBotReply.mock.calls[1][0]).toContain(UNKNOWN_QUESTIONS_KEY);
-      expect(appendBotReply.mock.calls[1][0]).toContain(CUSTOM_KNOWLEDGE_BASE_KEY);
+      expect(appendBotReply.mock.calls[1][0]).toContain(CHAT_STORAGE_KEY);
       expect(setBackupNotice).toHaveBeenLastCalledWith(
         expect.objectContaining({
           type: 'warning',
           title: 'Lưu ý nhẹ khi xuất backup',
-          message: expect.stringContaining(CUSTOM_KNOWLEDGE_BASE_KEY),
+          message: expect.stringContaining(UNKNOWN_QUESTIONS_KEY),
         })
       );
     } finally {
@@ -2184,6 +2393,351 @@ describe('upgraded UX features (citations, shortcuts, filters, preview, backup c
     fireEvent.click(screen.getByText('Áp dụng và tải JSON'));
     expect(onResolveExport).toHaveBeenCalledWith(Array(220).fill('replace'));
   });
+
+  it('queues sequential useDemiBootstrap runs and trims unknown question when teaching from App', async () => {
+    mockElementScrollTo();
+    window.matchMedia = vi.fn().mockReturnValue({ matches: true });
+    const fakeIdb = await import('fake-indexeddb');
+    vi.stubGlobal('indexedDB', fakeIdb.indexedDB);
+    vi.stubGlobal('IDBKeyRange', fakeIdb.IDBKeyRange);
+    await deleteKnowledgeDatabase();
+    window.localStorage.clear();
+
+    const { useDemiBootstrap } = await import('./app/bootstrap/useDemiBootstrap.js');
+    const bootstrapModule = await import('./infrastructure/database/knowledgeDatabase.js');
+    const originalOpen = fakeIdb.indexedDB.open.bind(fakeIdb.indexedDB);
+    let openCalls = 0;
+    let releaseFirstOpen;
+    const firstOpenGate = new Promise((resolve) => {
+      releaseFirstOpen = resolve;
+    });
+    let gated = false;
+
+    vi.spyOn(fakeIdb.indexedDB, 'open').mockImplementation((...args) => {
+      openCalls += 1;
+      const req = originalOpen(...args);
+      if (!gated) {
+        gated = true;
+        return new Proxy(req, {
+          set(target, prop, value) {
+            if (prop === 'onsuccess') {
+              firstOpenGate.then(() => {
+                target.onsuccess = value;
+                if (target.readyState === 'done' && typeof value === 'function') {
+                  value.call(target, new Event('success'));
+                }
+              });
+              return true;
+            }
+            Reflect.set(target, prop, value);
+            return true;
+          },
+        });
+      }
+      return req;
+    });
+
+    function BootstrapHarness({ signature }) {
+      const searchClientRef = useRef(null);
+      const indexReadyRef = useRef(false);
+      const state = useDemiBootstrap({
+        knowledgeData: { qaData: [] },
+        baseDataSignature: signature,
+        searchClientRef,
+        indexReadyRef,
+        onInitialized: vi.fn(),
+        onFailure: vi.fn(),
+      });
+      return <div data-testid="boot-loading">{String(state.isDataLoading)}</div>;
+    }
+
+    try {
+      const { rerender } = render(<BootstrapHarness signature="queue-sig-1" />);
+      await vi.waitFor(() => {
+        expect(openCalls).toBe(1);
+      });
+
+      // Trigger a second bootstrap run while the first is still pending:
+      // it must queue behind the first instead of opening IndexedDB concurrently.
+      rerender(<BootstrapHarness signature="queue-sig-2" />);
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(openCalls).toBe(1);
+
+      releaseFirstOpen();
+      await vi.waitFor(() => {
+        expect(screen.getByTestId('boot-loading').textContent).toBe('false');
+      });
+      expect(await bootstrapModule.getKnowledgeMetadata('bundled-signature')).toBe('queue-sig-2');
+    } finally {
+      cleanup();
+      vi.restoreAllMocks();
+      await deleteKnowledgeDatabase();
+    }
+
+    // Verify App handleTeachQuestion trims surrounding whitespace and appends " | "
+    window.localStorage.setItem(
+      CHAT_STORAGE_KEY,
+      JSON.stringify([
+        {
+          id: 'bot-unknown-trim',
+          sender: 'bot',
+          text: 'Chưa rõ câu trả lời.',
+          time: '09:00',
+          unknownQuestion: '   Câu hỏi có khoảng trắng?   ',
+          isStreaming: false,
+        },
+      ])
+    );
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Dạy bot câu này' }));
+    const input = screen.getByLabelText('Nhập câu hỏi cho trợ lý AI Demi');
+    expect(input.value).toBe('/learn Câu hỏi có khoảng trắng? | ');
+    window.localStorage.clear();
+  });
+
+  it('clears pending backup confirmation on commit, blocks concurrent double-clicks, and defers signature computation', async () => {
+    const fakeIdb = await import('fake-indexeddb');
+    vi.stubGlobal('indexedDB', fakeIdb.indexedDB);
+    vi.stubGlobal('IDBKeyRange', fakeIdb.IDBKeyRange);
+    await deleteKnowledgeDatabase();
+    window.localStorage.clear();
+
+    const { createFullBackup } = await import('./utils/chatStorage.js');
+    const largeBundled = {
+      ...demiKnowledgeData,
+      qaData: Array.from({ length: 120 }, (_, idx) => ({
+        id: `qa-${idx}`,
+        keywords: [`từ khóa ${idx}`],
+        answer: `Câu trả lời ${idx}`,
+      })),
+    };
+    const backupObj = createFullBackup(largeBundled, window.localStorage, {}, { versions: [], reviews: [] });
+    const backupText = JSON.stringify(backupObj);
+    const file = {
+      name: 'demi-backup.json',
+      size: backupText.length,
+      text: async () => backupText,
+    };
+
+    const setPendingBackupConfirm = vi.fn();
+    const setKnowledgeSnapshot = vi.fn();
+    const appendBotReply = vi.fn();
+    let releaseRefresh;
+    const refreshAfterFullRestore = vi.fn(
+      () => new Promise((_, reject) => {
+        releaseRefresh = () => reject(new Error('UI refresh failed'));
+      }),
+    );
+
+    const management = createBackupManagement({
+      knowledgeData: demiKnowledgeData,
+      setKnowledgeSnapshot,
+      setMessages: vi.fn(),
+      refreshAfterFullRestore,
+      refreshLearnedKnowledge: vi.fn(),
+      refreshReviewProposals: vi.fn(),
+      clearExportReview: vi.fn(),
+      appendBotReply,
+      setBackupProgress: vi.fn(),
+      setPendingBackupConfirm,
+      setShowLearningManager: vi.fn(),
+    });
+
+    try {
+      await management.handleBackupImport({ currentTarget: { files: [file], value: 'demi-backup.json' } });
+      expect(setPendingBackupConfirm).toHaveBeenCalledTimes(1);
+      const pending = setPendingBackupConfirm.mock.calls[0][0];
+      expect(pending.kind).toBe('full-backup');
+      expect(pending.signature).toBeUndefined();
+
+      const firstConfirm = management.confirmPendingBackup();
+      const secondConfirm = management.confirmPendingBackup();
+      expect(await secondConfirm).toBe(false);
+
+      await vi.waitFor(() => {
+        expect(refreshAfterFullRestore).toHaveBeenCalledTimes(1);
+      });
+      // Pending confirm must already be cleared before refreshAfterFullRestore settles
+      expect(setPendingBackupConfirm).toHaveBeenLastCalledWith(null);
+      expect(setKnowledgeSnapshot).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ qaData: expect.any(Array) }),
+          signature: expect.any(String),
+        }),
+      );
+
+      releaseRefresh();
+      expect(await firstConfirm).toBe(false);
+      expect(appendBotReply).toHaveBeenCalledWith(
+        expect.stringContaining('Backup đã được khôi phục nhưng không làm mới được giao diện'),
+      );
+    } finally {
+      await deleteKnowledgeDatabase();
+      window.localStorage.clear();
+    }
+  });
+
+  it('fences stale loadLLM completions behind removeLLM and disposes replacement search workers on unmount', async () => {
+    class RuntimeMockWorker {
+      static instances = [];
+      constructor(url, options) {
+        this.url = String(url);
+        this.options = options;
+        this.listeners = new Map();
+        this.messages = [];
+        this.terminated = false;
+        RuntimeMockWorker.instances.push(this);
+      }
+      addEventListener(type, cb) {
+        const list = this.listeners.get(type) || [];
+        list.push(cb);
+        this.listeners.set(type, list);
+      }
+      postMessage(msg) {
+        this.messages.push(msg);
+      }
+      emit(type, data) {
+        for (const cb of this.listeners.get(type) || []) {
+          cb({ data, message: data?.message });
+        }
+      }
+      terminate() {
+        this.terminated = true;
+      }
+    }
+
+    vi.stubGlobal('Worker', RuntimeMockWorker);
+    let runtimeRef = null;
+    const externalSearchRef = { current: null };
+
+    function RuntimeHarness() {
+      const searchClientRef = useRef(externalSearchRef.current);
+      externalSearchRef.current = searchClientRef.current;
+      const runtime = useModelRuntime({ searchClientRef });
+      runtimeRef = runtime;
+      return (
+        <div>
+          <span data-testid="llm-status">{runtime.llmState.status}</span>
+          <span data-testid="emb-status">{runtime.embeddingState.status}</span>
+        </div>
+      );
+    }
+
+    const { unmount } = render(<RuntimeHarness />);
+    // Seed search client and trigger removeEmbeddingModel + replacement worker
+    const initialSearchClient = createKnowledgeSearchClient();
+    externalSearchRef.current = initialSearchClient;
+
+    // 1. Start loadLLM(), then invoke removeLLM() mid-flight: load completion must be ignored
+    let loadPromise;
+    await act(async () => {
+      loadPromise = runtimeRef.loadLLM();
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('llm-status').textContent).toBe('loading');
+
+    const llmWorker = RuntimeMockWorker.instances.find((w) => w.url.includes('llm.worker'));
+    const loadReq = llmWorker.messages[0];
+
+    let removePromise;
+    await act(async () => {
+      removePromise = runtimeRef.removeLLM();
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('llm-status').textContent).toBe('removing');
+
+    // Late loaded event from superseded load request must NOT overwrite 'removing'
+    await act(async () => {
+      llmWorker.emit('message', {
+        requestId: loadReq.requestId,
+        type: 'loaded',
+        modelId: DEFAULT_LLM_MODEL.id,
+        device: 'wasm',
+        dtype: 'q4',
+      });
+      await loadPromise;
+    });
+    expect(screen.getByTestId('llm-status').textContent).toBe('removing');
+
+    // Finish unload + remove-cache on the newer removeLLM operation
+    const unloadReq = llmWorker.messages.find((m) => m.type === 'unload');
+    await act(async () => {
+      llmWorker.emit('message', { requestId: unloadReq.requestId, type: 'unloaded' });
+      await Promise.resolve();
+    });
+    const nextLlmWorker = RuntimeMockWorker.instances.filter((w) => w.url.includes('llm.worker')).at(-1);
+    const cacheReq = nextLlmWorker.messages.find((m) => m.type === 'remove-cache');
+    await act(async () => {
+      nextLlmWorker.emit('message', { requestId: cacheReq.requestId, type: 'cache-removed' });
+      await removePromise;
+    });
+    expect(screen.getByTestId('llm-status').textContent).toBe('not-loaded');
+
+    // 2. Verify unmount terminates all created workers without leak
+    unmount();
+    expect(RuntimeMockWorker.instances.every((w) => w.terminated || w === initialSearchClient)).toBe(true);
+    initialSearchClient.dispose();
+  });
+
+  it('guards LearningManager mutations against concurrent double-clicks and surfaces version restore errors', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    let rejectRestore;
+    const onRestoreVersion = vi.fn(
+      () => new Promise((_, reject) => {
+        rejectRestore = () => reject(new Error('Không ghi được phiên bản khôi phục'));
+      }),
+    );
+    const onLoadVersions = vi.fn().mockResolvedValue([
+      {
+        versionId: 'v-active',
+        status: 'active',
+        createdAt: '2026-02-01T00:00:00.000Z',
+        content: { question: 'Câu hỏi phiên bản?', answer: 'Bản mới' },
+      },
+      {
+        versionId: 'v-old',
+        status: 'archived',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        content: { question: 'Câu hỏi phiên bản?', answer: 'Bản cũ' },
+      },
+    ]);
+    const onDelete = vi.fn();
+
+    renderLearningManager({
+      learned: [{
+        id: 'ver-rec-1',
+        question: 'Câu hỏi phiên bản?',
+        answer: 'Bản mới',
+        keywords: ['phiên bản'],
+        status: 'approved',
+      }],
+      onLoadVersions,
+      onRestoreVersion,
+      onDelete,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lịch sử phiên bản' }));
+    const restoreBtn = await screen.findByRole('button', { name: 'Khôi phục phiên bản này' });
+
+    // Trigger restore, then double-click restore & delete while first mutation is in-flight
+    fireEvent.click(restoreBtn);
+    fireEvent.click(restoreBtn);
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa: Câu hỏi phiên bản?' }));
+
+    expect(onRestoreVersion).toHaveBeenCalledTimes(1);
+    expect(onDelete).not.toHaveBeenCalled();
+
+    await act(async () => {
+      rejectRestore();
+      await Promise.resolve();
+    });
+
+    expect(screen.getByRole('alert').textContent).toContain('Không ghi được phiên bản khôi phục');
+  });
 });
+
 
 
