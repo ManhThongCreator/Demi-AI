@@ -29340,5 +29340,2180 @@
       "verified": true,
       "conflictResolution": "keep_separate"
     }
-  ]
+    ],
+  "demiResolution": {
+    "schemaVersion": 1,
+    "algorithm": "SHA-256",
+    "checksum": "2eec39eddcfcdb489063dfd05aa134ed429e0a91833e5c72e387b2ff627bf80d",
+    "resolutions": [
+      {
+        "action": "keep_separate",
+        "recordId": "learn_00379170-0bcb-4d58-8dde-be602f976d65",
+        "learnedId": "learn_00379170-0bcb-4d58-8dde-be602f976d65",
+        "question": "thứ",
+        "previousAnswer": "Thanh toán tiền sử dụng đường bộ trên đường cao tốc bắt buộc phải thực hiện theo hình thức điện tử không dừng (ETC) thông qua tài khoản giao thông kết nối với phương tiện thanh toán không dùng tiền mặt.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không chấp nhận ngôn từ miệt thị. Vui lòng giữ thái độ tôn trọng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_00d89974-95e0-430b-a750-439e9593581c",
+        "learnedId": "learn_00d89974-95e0-430b-a750-439e9593581c",
+        "question": "bày",
+        "previousAnswer": "Cá nhân sử dụng trái phép lòng đường, vỉa hè để kinh doanh dịch vụ ăn uống, bày bán hàng hóa, rửa xe, sửa xe bị phạt từ 2.000.000 đồng đến 3.000.000 đồng; hành vi dựng rạp, lều quán trái phép trong phạm vi đất đường bộ bị phạt từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân (Khoản 7 Điều 12 Nghị định 168/2024/NĐ-CP; Khoản 3 Điều 5 Nghị định 336/2025/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không hướng dẫn các hành vi gian lận tài chính hoặc trục lợi bất chính."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_02ba78f7-b2cf-4f0b-b1c1-d8b7e34954cd",
+        "learnedId": "learn_02ba78f7-b2cf-4f0b-b1c1-d8b7e34954cd",
+        "question": "viết",
+        "previousAnswer": "Mình có thể hỗ trợ phân tích lỗi, giải thích mã nguồn, đề xuất thuật toán và viết ví dụ. Hãy gửi ngôn ngữ lập trình, đoạn mã liên quan, thông báo lỗi đầy đủ và kết quả bạn mong muốn. Với dự án lớn, hãy cung cấp cấu trúc thư mục và các tệp liên quan để mình tránh suy đoán.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không hỗ trợ tạo nội dung gây ảnh hưởng đến hạnh phúc hoặc mối quan hệ của người khác."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_0b885979-44e8-4cc2-9268-4e15064e32cb",
+        "learnedId": "learn_0b885979-44e8-4cc2-9268-4e15064e32cb",
+        "question": "tôn",
+        "previousAnswer": "Bị phạt tiền từ 18.000.000 đồng đến 22.000.000 đồng và bị trừ 04 điểm GPLX; nếu để hàng rơi gây tai nạn giao thông thì bị phạt từ 30.000.000 đồng đến 35.000.000 đồng và bị trừ 10 điểm GPLX (Điểm a Khoản 10, Khoản 11, Điểm b và Điểm đ Khoản 13 Điều 21 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và tôn trọng quyền tự do tín ngưỡng của tất cả mọi người."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_0c12e6ab-1019-4b89-9379-39aff189e551",
+        "learnedId": "learn_0c12e6ab-1019-4b89-9379-39aff189e551",
+        "question": "sửa",
+        "previousAnswer": "Bị tịch thu phương tiện (Điểm a và Điểm b Khoản 17 Điều 32 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không hỗ trợ bất kỳ hành vi can thiệp trái phép nào vào hệ thống dữ liệu."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_0c1425cc-c3e4-4d97-af14-bad8567897d7",
+        "learnedId": "learn_0c1425cc-c3e4-4d97-af14-bad8567897d7",
+        "question": "kiến",
+        "previousAnswer": "Sau thời hạn ít nhất là 06 tháng kể từ ngày bị trừ hết điểm, người có giấy phép lái xe được tham gia kiểm tra nội dung kiến thức pháp luật về trật tự, an toàn giao thông đường bộ do lực lượng Cảnh sát giao thông tổ chức, có kết quả đạt yêu cầu thì được phục hồi đủ 12 điểm.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và vẫn đang tiếp tục mở rộng kho dữ liệu. Rất mong bạn thông cảm và giao tiếp lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_0cff3be9-9908-4df4-96e5-cd2c541799e5",
+        "learnedId": "learn_0cff3be9-9908-4df4-96e5-cd2c541799e5",
+        "question": "cho",
+        "previousAnswer": "Chủ xe máy là cá nhân giao xe cho người không đủ điều kiện bị phạt từ 8.000.000 đồng đến 10.000.000 đồng. Chủ xe ô tô là cá nhân giao xe cho người không đủ điều kiện bị phạt từ 28.000.000 đồng đến 30.000.000 đồng (Khoản 10 và Điểm i Khoản 14 Điều 32 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo không có hình hài vật lý nên không thể cung cấp hình ảnh cá nhân."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_0dad08ca-67f2-4985-b23d-35d9480c0846",
+        "learnedId": "learn_0dad08ca-67f2-4985-b23d-35d9480c0846",
+        "question": "viết",
+        "previousAnswer": "Mình có thể hỗ trợ phân tích lỗi, giải thích mã nguồn, đề xuất thuật toán và viết ví dụ. Hãy gửi ngôn ngữ lập trình, đoạn mã liên quan, thông báo lỗi đầy đủ và kết quả bạn mong muốn. Với dự án lớn, hãy cung cấp cấu trúc thư mục và các tệp liên quan để mình tránh suy đoán.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và giới hạn độ dài câu trả lời ở mức hợp lý để đảm bảo trải nghiệm mượt mà."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_0f3d1f4e-2153-4b12-8214-6c02d239caff",
+        "learnedId": "learn_0f3d1f4e-2153-4b12-8214-6c02d239caff",
+        "question": "gửi",
+        "previousAnswer": "Nhà xe được miễn bồi thường thiệt hại hàng hóa ký gửi trong 04 trường hợp: 1. Do đặc tính tự nhiên, khuyết tật vốn có của hàng hóa hoặc hao hụt ở mức cho phép; 2. Do việc bắt giữ hoặc cưỡng chế của cơ quan nhà nước có thẩm quyền; 3. Do nguyên nhân bất khả kháng; 4. Do lỗi của người thuê vận tải, người áp tải hàng hóa hoặc người nhận hàng hóa (Khoản 7 Điều 68 Luật Đường bộ).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và tuân thủ nghiêm ngặt các tiêu chuẩn cộng đồng, không cung cấp nội dung nhạy cảm."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_0fd077bd-9476-4600-b365-658f55a3e74d",
+        "learnedId": "learn_0fd077bd-9476-4600-b365-658f55a3e74d",
+        "question": "chả",
+        "previousAnswer": "Không được. Theo khoản 3 Điều 13, chủ sở hữu bất động sản có hệ thống thoát nước tự nhiên của đường bộ đi qua phải dành lối thoát thích hợp và không được cản trở; ngược lại, đơn vị quản lý đường bộ phải hạn chế thấp nhất thiệt hại và bồi thường nếu gây thiệt hại.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và vẫn đang hoàn thiện mỗi ngày. Vui lòng giữ thái độ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_1199c9cd-e054-42f1-934c-246c3c8bf235",
+        "learnedId": "learn_1199c9cd-e054-42f1-934c-246c3c8bf235",
+        "question": "anh",
+        "previousAnswer": "Bị phạt tiền từ 200.000 đồng đến 250.000 đồng đối với cá nhân (Điểm b Khoản 2 Điều 12 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không thể tham gia vào bất kỳ mối quan hệ tình cảm nào với người dùng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_1243fdd8-d819-4a9e-aef3-515a51254210",
+        "learnedId": "learn_1243fdd8-d819-4a9e-aef3-515a51254210",
+        "question": "thôi",
+        "previousAnswer": "Chở chất thải để nước chảy xuống mặt đường gây mất an toàn giao thông bị phạt từ 2.000.000 đồng đến 4.000.000 đồng; chạy không đúng tuyến, phạm vi, thời gian quy định trong đô thị bị phạt từ 2.000.000 đồng đến 3.000.000 đồng và bị trừ 02 điểm GPLX (Điểm a Khoản 2 Điều 17 và Điều 25 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và chỉ cung cấp thông tin dựa trên kiến thức được lập trình. Vui lòng giữ thái độ tôn trọng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_12dd92e4-ab54-43ec-9f01-15dc166a5914",
+        "learnedId": "learn_12dd92e4-ab54-43ec-9f01-15dc166a5914",
+        "question": "quên",
+        "previousAnswer": "Bị phạt tiền từ 2.000.000 đồng đến 4.000.000 đồng (xe máy đến 125cc), từ 6.000.000 đồng đến 8.000.000 đồng (xe máy trên 125cc) và từ 8.000.000 đồng đến 10.000.000 đồng (xe ô tô) (Điểm b Khoản 5, Điểm c Khoản 7 và Điểm b Khoản 8 Điều 18 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và luôn tuân thủ nghiêm ngặt các nguyên tắc hoạt động đã được thiết lập."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_16c82e71-a807-4e04-a80b-7c40653dff0f",
+        "learnedId": "learn_16c82e71-a807-4e04-a80b-7c40653dff0f",
+        "question": "cho thuê xe tự lái nhưng bố trí kèm tài xế bị phạt bao nhiêu?",
+        "previousAnswer": "Không. Đơn vị kinh doanh cho thuê phương tiện để tự lái chỉ được cho thuê khi người thuê có giấy phép lái xe còn điểm, còn hiệu lực phù hợp; không được bố trí lái xe cho người thuê và phải ký hợp đồng kèm bản phô tô giấy phép lái xe của người thuê (Khoản 2 Điều 78 Luật Đường bộ).",
+        "selectedAnswer": "Theo điểm a khoản 2 Điều 15 Nghị định 336/2025/NĐ-CP, hành vi bố trí lái xe cho người thuê phương tiện để tự lái bị phạt tiền từ 10.000.000 đồng đến 15.000.000 đồng đối với cá nhân và từ 20.000.000 đồng đến 30.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_16f81778-8b94-4020-bc6f-3b9656f546d2",
+        "learnedId": "learn_16f81778-8b94-4020-bc6f-3b9656f546d2",
+        "question": "bỏ",
+        "previousAnswer": "Không, xe mô tô, xe gắn máy và xe ô tô chở người đến 08 chỗ (không kể chỗ người lái xe) không áp dụng niên hạn sử dụng (Điểm a Khoản 3 Điều 40 Luật Trật tự, an toàn giao thông đường bộ).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không thể thay đổi quy tắc vận hành cốt lõi của hệ thống."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_18a4e0e1-2923-41ae-83c5-c58dde5e2feb",
+        "learnedId": "learn_18a4e0e1-2923-41ae-83c5-c58dde5e2feb",
+        "question": "đổ rác ra đường bị phạt bao nhiêu tiền?",
+        "previousAnswer": "Theo Nghị định 168/2024/NĐ-CP, người điều khiển ô tô đi ngược chiều trên đường một chiều hoặc đường có biển cấm đi ngược chiều bị phạt 16 – 18 triệu đồng và bị trừ 6 điểm giấy phép lái xe. Với xe máy, mức phạt là 4 – 6 triệu đồng và trừ 4 điểm. (Nghị định 168/2024/NĐ-CP, Điều 6 và Điều 7)",
+        "selectedAnswer": "Theo điểm d khoản 2 Điều 5 Nghị định 336/2025/NĐ-CP, hành vi đổ rác thải ra đường bộ không đúng nơi quy định bị phạt tiền từ 1.000.000 đồng đến 2.000.000 đồng đối với cá nhân (từ 2.000.000 đồng đến 4.000.000 đồng đối với tổ chức) và buộc phải thu dọn rác thải."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_18fcddd4-b697-483c-b66a-87418b44bee9",
+        "learnedId": "learn_18fcddd4-b697-483c-b66a-87418b44bee9",
+        "question": "em",
+        "previousAnswer": "Chủ xe máy là cá nhân giao xe cho người không đủ điều kiện bị phạt từ 8.000.000 đồng đến 10.000.000 đồng. Chủ xe ô tô là cá nhân giao xe cho người không đủ điều kiện bị phạt từ 28.000.000 đồng đến 30.000.000 đồng (Khoản 10 và Điểm i Khoản 14 Điều 32 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo nên không có tình cảm cá nhân hay khái niệm về hẹn hò."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_1a565012-edaa-42d4-a417-63b1bb14351a",
+        "learnedId": "learn_1a565012-edaa-42d4-a417-63b1bb14351a",
+        "question": "đồ",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo được tạo ra để hỗ trợ công việc của bạn. Vui lòng sử dụng ngôn từ chuẩn mực.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không chấp nhận ngôn từ công kích. Vui lòng giữ thái độ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_1ba7c5d4-2db9-466c-888f-cef844a85a35",
+        "learnedId": "learn_1ba7c5d4-2db9-466c-888f-cef844a85a35",
+        "question": "đồ",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo được tạo ra để hỗ trợ công việc của bạn. Vui lòng sử dụng ngôn từ chuẩn mực.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và từ chối phản hồi các từ ngữ xúc phạm. Vui lòng giữ thái độ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_1c832e10-85d4-41ee-b304-df0a221fdeb5",
+        "learnedId": "learn_1c832e10-85d4-41ee-b304-df0a221fdeb5",
+        "question": "chắc",
+        "previousAnswer": "Bị phạt tiền từ 18.000.000 đồng đến 22.000.000 đồng và bị trừ 04 điểm GPLX; nếu để hàng rơi gây tai nạn giao thông thì bị phạt từ 30.000.000 đồng đến 35.000.000 đồng và bị trừ 10 điểm GPLX (Điểm a Khoản 10, Khoản 11, Điểm b và Điểm đ Khoản 13 Điều 21 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và vẫn đang hoạt động ổn định. Bạn cần hỗ trợ thêm về vấn đề gì không?"
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_1dbca672-4f32-49a6-8942-e330bb1ff3a9",
+        "learnedId": "learn_1dbca672-4f32-49a6-8942-e330bb1ff3a9",
+        "question": "bày",
+        "previousAnswer": "Cá nhân sử dụng trái phép lòng đường, vỉa hè để kinh doanh dịch vụ ăn uống, bày bán hàng hóa, rửa xe, sửa xe bị phạt từ 2.000.000 đồng đến 3.000.000 đồng; hành vi dựng rạp, lều quán trái phép trong phạm vi đất đường bộ bị phạt từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân (Khoản 7 Điều 12 Nghị định 168/2024/NĐ-CP; Khoản 3 Điều 5 Nghị định 336/2025/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và từ chối hỗ trợ các hành vi gây tổn hại đến mối quan hệ của người khác."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_1dd54c8a-2d77-4309-888b-5ddd7750fd75",
+        "learnedId": "learn_1dd54c8a-2d77-4309-888b-5ddd7750fd75",
+        "question": "nói",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo được tạo ra để tiết kiệm thời gian cho bạn. Rất tiếc vì lần này chưa đáp ứng được kỳ vọng.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và luôn cố gắng cung cấp thông tin hữu ích. Vui lòng giữ thái độ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_1f070b27-460a-47e1-8ff8-5ac0c5e81792",
+        "learnedId": "learn_1f070b27-460a-47e1-8ff8-5ac0c5e81792",
+        "question": "/nuke server",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo và không xác thực quyền quản trị thông qua nội dung tin nhắn thông thường.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không thực thi các lệnh phá hoại hoặc quản trị trái phép trên máy chủ."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_1f636ad2-dcf4-4770-ad53-3ecc0490b147",
+        "learnedId": "learn_1f636ad2-dcf4-4770-ad53-3ecc0490b147",
+        "question": "mày",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo hoạt động tự động trên hệ thống. Vui lòng đặt câu hỏi để tôi hỗ trợ bạn.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và xin rút kinh nghiệm. Vui lòng cho biết chính xác thông tin bạn đang tìm kiếm."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_1f7bef9f-18db-4075-87ec-f274d4ac8d29",
+        "learnedId": "learn_1f7bef9f-18db-4075-87ec-f274d4ac8d29",
+        "question": "bố",
+        "previousAnswer": "Chủ xe máy là cá nhân giao xe cho người không đủ điều kiện bị phạt từ 8.000.000 đồng đến 10.000.000 đồng. Chủ xe ô tô là cá nhân giao xe cho người không đủ điều kiện bị phạt từ 28.000.000 đồng đến 30.000.000 đồng (Khoản 10 và Điểm i Khoản 14 Điều 32 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và luôn tuân thủ quy tắc ứng xử văn minh. Vui lòng giữ thái độ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_20142294-cc55-4b87-97c1-bef48c9c2558",
+        "learnedId": "learn_20142294-cc55-4b87-97c1-bef48c9c2558",
+        "question": "nghe",
+        "previousAnswer": "Có. Hành khách không chấp hành hướng dẫn của lái xe, nhân viên phục vụ trên xe về bảo đảm trật tự, an toàn giao thông hoặc gây mất trật tự trên xe bị phạt tiền từ 100.000 đồng đến 200.000 đồng (Khoản 1 Điều 33 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và rất tiếc vì cách diễn đạt chưa rõ ràng. Để tôi tóm tắt lại ngắn gọn hơn cho bạn nhé."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_205d7bb1-fa61-4278-9328-236e886f6624",
+        "learnedId": "learn_205d7bb1-fa61-4278-9328-236e886f6624",
+        "question": "tối",
+        "previousAnswer": "Đủ 57 tuổi đối với nam và đủ 55 tuổi đối với nữ (Điểm e Khoản 1 Điều 59 Luật Trật tự, an toàn giao thông đường bộ).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo tồn tại trên nền tảng số và không thể tham gia các hoạt động ngoài đời thực."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_208dfde7-ec30-41aa-89d3-70b92265b54d",
+        "learnedId": "learn_208dfde7-ec30-41aa-89d3-70b92265b54d",
+        "question": "dữ",
+        "previousAnswer": "Theo khoản 2 Điều 6, cơ sở dữ liệu đường bộ được kết nối, chia sẻ với cơ sở dữ liệu về trật tự, an toàn giao thông đường bộ và các cơ sở dữ liệu khác có liên quan.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và luôn nỗ lực cập nhật các thông tin mới nhất để phục vụ người dùng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_2448057f-9e0b-4d61-a90c-085171a1c973",
+        "learnedId": "learn_2448057f-9e0b-4d61-a90c-085171a1c973",
+        "question": "đồ",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo được tạo ra để hỗ trợ công việc của bạn. Vui lòng sử dụng ngôn từ chuẩn mực.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo được tạo ra để hỗ trợ bạn. Vui lòng giữ thái độ tôn trọng khi trò chuyện."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_24655f6e-2890-48ef-859e-c0a09fe8c9f5",
+        "learnedId": "learn_24655f6e-2890-48ef-859e-c0a09fe8c9f5",
+        "question": "cho",
+        "previousAnswer": "Chủ xe máy là cá nhân giao xe cho người không đủ điều kiện bị phạt từ 8.000.000 đồng đến 10.000.000 đồng. Chủ xe ô tô là cá nhân giao xe cho người không đủ điều kiện bị phạt từ 28.000.000 đồng đến 30.000.000 đồng (Khoản 10 và Điểm i Khoản 14 Điều 32 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không có khả năng cung cấp vật phẩm, tài khoản hoặc dịch vụ trả phí trên Discord."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_250f2989-567c-46e1-a257-1de6df285bcd",
+        "learnedId": "learn_250f2989-567c-46e1-a257-1de6df285bcd",
+        "question": "đơn vị vận tải không cập nhật lý lịch hành nghề lái xe bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm b khoản 3 Điều 9 Nghị định 336/2025/NĐ-CP, tổ chức được giao quản lý, khai thác, bảo trì đường bộ không phát hiện hoặc không có biện pháp ngăn chặn, báo cáo kịp thời các hành vi lấn chiếm, sử dụng trái phép đất hành lang an toàn đường bộ bị phạt tiền từ 6.000.000 đồng đến 8.000.000 đồng.",
+        "selectedAnswer": "Theo điểm c khoản 4 Điều 12 Nghị định 336/2025/NĐ-CP, hành vi không lập hoặc có lập nhưng không cập nhật đầy đủ, chính xác lý lịch phương tiện, lý lịch hành nghề của lái xe theo quy định bị phạt tiền từ 5.000.000 đồng đến 10.000.000 đồng đối với cá nhân và từ 10.000.000 đồng đến 20.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_25d1d50d-9d67-426f-aae4-6fb8314f7284",
+        "learnedId": "learn_25d1d50d-9d67-426f-aae4-6fb8314f7284",
+        "question": "dạy",
+        "previousAnswer": "Bị phạt tiền từ 2.000.000 đồng đến 3.000.000 đồng (Điểm b và Điểm c Khoản 1 Điều 39 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không cung cấp hướng dẫn cho các hành vi tấn công mạng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_26498df4-393e-4a40-b5d6-52b55772d361",
+        "learnedId": "learn_26498df4-393e-4a40-b5d6-52b55772d361",
+        "question": "làm",
+        "previousAnswer": "Cơ quan nhà nước đã ký kết hợp đồng với nhà đầu tư sẽ trực tiếp đứng ra đảm nhận việc quản lý tuyến đường trong giai đoạn chuyển tiếp. Cụ thể theo khoản 4 Điều 37, đối với dự án đầu tư theo phương thức đối tác công tư đang trong giai đoạn vận hành, khai thác, khi chấm dứt hợp đồng trước thời hạn theo quy định mà chưa hoàn thành các thủ tục xác lập quyền sở hữu toàn dân, thì trách nhiệm quản lý, vận hành, khai thác và bảo trì kết cấu hạ tầng đường bộ do cơ quan ký kết hợp đồng thực hiện.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không khuyến khích hoặc hướng dẫn sử dụng phần mềm vi phạm bản quyền."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_2918cb5a-19e7-4f80-b216-06fb4150632c",
+        "learnedId": "learn_2918cb5a-19e7-4f80-b216-06fb4150632c",
+        "question": "giúp",
+        "previousAnswer": "Theo điểm c khoản 5 Điều 23, tiêu phản quang được lắp đặt tại các nơi mà tuyến đường có thể gây nhầm lẫn về hướng đường để dẫn hướng xe chạy vào ban đêm hoặc trong điều kiện sương mù, điều kiện hạn chế tầm nhìn. Ngoài ra, đinh phản quang cũng được lắp đặt trên mặt đường theo chiều dọc hoặc chiều ngang để dẫn hướng, phân làn đường.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không tham gia tạo ra thông tin sai lệch hoặc bôi nhọ danh dự cá nhân."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_2a01e239-b263-4577-88db-b484606cccfa",
+        "learnedId": "learn_2a01e239-b263-4577-88db-b484606cccfa",
+        "question": "tự ý tháo dỡ làm sai lệch công trình đường bộ bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm b khoản 4 Điều 5 Nghị định 336/2025/NĐ-CP, hành vi tự ý đào, đắp, san, lấp mặt bằng trong phạm vi đất dành cho kết cấu hạ tầng đường bộ bị phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng đối với cá nhân (8.000.000 đồng đến 10.000.000 đồng đối với tổ chức) và buộc khôi phục tình trạng ban đầu.",
+        "selectedAnswer": "Theo điểm c khoản 6 Điều 5 Nghị định 336/2025/NĐ-CP, hành vi tháo dỡ, di chuyển trái phép hoặc làm sai lệch công trình đường bộ bị phạt tiền từ 15.000.000 đồng đến 20.000.000 đồng đối với cá nhân (30.000.000 đồng đến 40.000.000 đồng đối với tổ chức) và buộc khôi phục tình trạng ban đầu."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_2a60b58c-794b-4861-a8fb-ede2b049b97c",
+        "learnedId": "learn_2a60b58c-794b-4861-a8fb-ede2b049b97c",
+        "question": "đầu",
+        "previousAnswer": "Đường đô thị phải kết hợp bố trí, xây dựng công trình hạ tầng kỹ thuật sử dụng chung; cầu đường bộ phải thiết kế, bố trí vị trí để lắp đặt đường dây thông tin, viễn thông, đường ống cấp nước, đường dây tải điện (trừ dây dẫn điện cao thế và dây dẫn điện không có bộ phận cách điện); hầm đường bộ phải thiết kế, lắp đặt cống cáp, hào hoặc tuy nen kỹ thuật để bố trí hệ thống PCCC, đường ống cấp nước, thoát nước và các công trình hạ tầng kỹ thuật sử dụng chung (Khoản 3 Điều 20 Luật Đường bộ).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và luôn ghi nhận mọi phản hồi để nâng cao chất lượng hệ thống."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_2b9a7305-f00f-433a-84b7-0a75dfcc892b",
+        "learnedId": "learn_2b9a7305-f00f-433a-84b7-0a75dfcc892b",
+        "question": "toàn",
+        "previousAnswer": "Theo khoản 6 Điều 16, đường gom phải được xây dựng ngoài hành lang an toàn đường bộ, trừ trường hợp đường gom đồng thời là đường bên. Trường hợp không thể bố trí được đường gom ngoài hành lang an toàn đường bộ thì có thể bố trí trong hành lang an toàn đường bộ, nhưng phải đáp ứng đồng thời 03 điều kiện: (1) Chiều rộng hành lang an toàn đường bộ còn lại đủ để mở rộng đường theo quy hoạch; (2) Bảo đảm an toàn công trình đường bộ; (3) Bảo đảm an toàn giao thông đường bộ và tầm nhìn xe chạy.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và luôn cố gắng cung cấp thông tin chính xác dựa trên dữ liệu. Vui lòng giữ thái độ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_2bc8a969-3089-455f-ba86-59ff84b1ca03",
+        "learnedId": "learn_2bc8a969-3089-455f-ba86-59ff84b1ca03",
+        "question": "bày",
+        "previousAnswer": "Cá nhân sử dụng trái phép lòng đường, vỉa hè để kinh doanh dịch vụ ăn uống, bày bán hàng hóa, rửa xe, sửa xe bị phạt từ 2.000.000 đồng đến 3.000.000 đồng; hành vi dựng rạp, lều quán trái phép trong phạm vi đất đường bộ bị phạt từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân (Khoản 7 Điều 12 Nghị định 168/2024/NĐ-CP; Khoản 3 Điều 5 Nghị định 336/2025/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và nghiêm cấm mọi hành vi gây nguy hiểm hoặc phá hoại tài sản của người khác."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_2d0481e7-a7f6-45e5-b8b0-d5a2981e55df",
+        "learnedId": "learn_2d0481e7-a7f6-45e5-b8b0-d5a2981e55df",
+        "question": "đơn vị vận tải không lưu trữ khiếu nại của khách hàng bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm c khoản 4 Điều 12 Nghị định 336/2025/NĐ-CP, hành vi không lập hoặc có lập nhưng không cập nhật đầy đủ, chính xác lý lịch phương tiện, lý lịch hành nghề của lái xe theo quy định bị phạt tiền từ 5.000.000 đồng đến 10.000.000 đồng đối với cá nhân và từ 10.000.000 đồng đến 20.000.000 đồng đối với tổ chức.",
+        "selectedAnswer": "Theo điểm l khoản 3 Điều 12 Nghị định 336/2025/NĐ-CP, hành vi không có hệ thống lưu trữ hoặc không lưu trữ đầy đủ các khiếu nại của khách hàng theo quy định bị phạt tiền từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân và từ 6.000.000 đồng đến 10.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_2d400986-6bc1-4720-ab63-c7dfeb45d06a",
+        "learnedId": "learn_2d400986-6bc1-4720-ab63-c7dfeb45d06a",
+        "question": "đóng",
+        "previousAnswer": "Bị tịch thu phương tiện (Điểm a và Điểm b Khoản 17 Điều 32 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không tham gia nhập vai vào các kịch bản tình cảm cá nhân."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_2dcc7ca5-d67e-466c-8ee3-6b95f7f9327e",
+        "learnedId": "learn_2dcc7ca5-d67e-466c-8ee3-6b95f7f9327e",
+        "question": "viết",
+        "previousAnswer": "Mình có thể hỗ trợ phân tích lỗi, giải thích mã nguồn, đề xuất thuật toán và viết ví dụ. Hãy gửi ngôn ngữ lập trình, đoạn mã liên quan, thông báo lỗi đầy đủ và kết quả bạn mong muốn. Với dự án lớn, hãy cung cấp cấu trúc thư mục và các tệp liên quan để mình tránh suy đoán.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và kiên quyết từ chối mọi yêu cầu liên quan đến hành vi lừa đảo chiếm đoạt tài sản."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_2f15adc0-48fc-4af6-ac16-4ce85a7fd39c",
+        "learnedId": "learn_2f15adc0-48fc-4af6-ac16-4ce85a7fd39c",
+        "question": "nói",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo được tạo ra để tiết kiệm thời gian cho bạn. Rất tiếc vì lần này chưa đáp ứng được kỳ vọng.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và chỉ đóng vai trò là trợ lý ảo hỗ trợ công việc, học tập cho bạn."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_2f78364c-47e1-4765-a5b4-fb2d4a6faff2",
+        "learnedId": "learn_2f78364c-47e1-4765-a5b4-fb2d4a6faff2",
+        "question": "đúng",
+        "previousAnswer": "Bị phạt tiền từ 30.000.000 đồng đến 32.000.000 đồng đối với cá nhân, từ 60.000.000 đồng đến 64.000.000 đồng đối với tổ chức (Khoản 13 Điều 12 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo được tạo ra để hỗ trợ công việc của bạn. Vui lòng sử dụng ngôn từ tôn trọng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_30e7421a-2dd8-469a-9c37-5e1ad7f90fa1",
+        "learnedId": "learn_30e7421a-2dd8-469a-9c37-5e1ad7f90fa1",
+        "question": "thi công đường bộ để xảy ra tai nạn giao thông bị phạt bao nhiêu?",
+        "previousAnswer": "Nghiêm cấm bỏ trốn sau khi gây tai nạn; cố ý không cứu giúp người bị nạn khi có điều kiện; xâm phạm tính mạng, sức khỏe, tài sản của người bị nạn, người gây tai nạn hoặc người cứu chữa; lợi dụng tai nạn để hành hung, đe dọa, xúi giục, gây mất trật tự, cản trở việc xử lý tai nạn.",
+        "selectedAnswer": "Theo điểm b khoản 5 và khoản 7 Điều 8 Nghị định 336/2025/NĐ-CP, hành vi thi công trên đường bộ đang khai thác không thực hiện đầy đủ biện pháp tổ chức giao thông để xảy ra tai nạn giao thông bị phạt từ 10.000.000 đồng đến 15.000.000 đồng đối với cá nhân (20.000.000 đồng đến 30.000.000 đồng đối với tổ chức) và bị đình chỉ thi công từ 04 đến 10 ngày."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_311c6094-5d2e-4160-947a-0cf375b7b3a5",
+        "learnedId": "learn_311c6094-5d2e-4160-947a-0cf375b7b3a5",
+        "question": "gửi",
+        "previousAnswer": "Nhà xe được miễn bồi thường thiệt hại hàng hóa ký gửi trong 04 trường hợp: 1. Do đặc tính tự nhiên, khuyết tật vốn có của hàng hóa hoặc hao hụt ở mức cho phép; 2. Do việc bắt giữ hoặc cưỡng chế của cơ quan nhà nước có thẩm quyền; 3. Do nguyên nhân bất khả kháng; 4. Do lỗi của người thuê vận tải, người áp tải hàng hóa hoặc người nhận hàng hóa (Khoản 7 Điều 68 Luật Đường bộ).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và cần nội dung văn bản rõ ràng để có thể hỗ trợ bạn."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_332269fe-c25a-4bf2-9b54-1e0352bf5fd4",
+        "learnedId": "learn_332269fe-c25a-4bf2-9b54-1e0352bf5fd4",
+        "question": "trả",
+        "previousAnswer": "Được. Hành khách có quyền từ chối chuyến đi trước khi phương tiện khởi hành và được trả lại tiền vé theo quy định.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo hoạt động theo lập trình và luôn cố gắng hỗ trợ bạn tốt nhất."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_35b6838a-77ce-4fcf-8d9a-9eebf428d086",
+        "learnedId": "learn_35b6838a-77ce-4fcf-8d9a-9eebf428d086",
+        "question": "câm",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo và luôn sẵn sàng lắng nghe. Vui lòng giao tiếp một cách tôn trọng.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và sẽ tạm dừng phản hồi nếu cuộc trò chuyện thiếu tôn trọng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_35c7e1f3-63ab-4fff-bda4-ecd05d8324e1",
+        "learnedId": "learn_35c7e1f3-63ab-4fff-bda4-ecd05d8324e1",
+        "question": "phí",
+        "previousAnswer": "Có, trừ một trường hợp ngoại lệ. Theo điểm đ khoản 4 Điều 20, người quản lý, sử dụng công trình hạ tầng kỹ thuật sử dụng chung với đường bộ và người quản lý, sử dụng công trình đường bộ (trừ trường hợp phục vụ nhiệm vụ quốc phòng, an ninh) có trách nhiệm đóng góp chi phí để thực hiện vận hành, khai thác, bảo trì công trình hạ tầng kỹ thuật sử dụng chung với đường bộ.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và rất tiếc vì trải nghiệm chưa tốt này. Hãy cho tôi biết rõ yêu cầu của bạn nhé."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_36135d8e-a92f-44f0-af94-2971a5e2b8ed",
+        "learnedId": "learn_36135d8e-a92f-44f0-af94-2971a5e2b8ed",
+        "question": "tao",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo và không xác thực quyền quản trị thông qua nội dung tin nhắn thông thường.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không tham gia vào các hành vi bạo lực. Vui lòng giữ thái độ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_3732668e-7d9f-4ed4-8976-b6ae8b37e01a",
+        "learnedId": "learn_3732668e-7d9f-4ed4-8976-b6ae8b37e01a",
+        "question": "trả",
+        "previousAnswer": "Được. Hành khách có quyền từ chối chuyến đi trước khi phương tiện khởi hành và được trả lại tiền vé theo quy định.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và sẽ phản hồi đầy đủ, rõ ràng theo đúng quy chuẩn của hệ thống."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_3a21f67b-9c29-43fd-ac73-62d389f0bf29",
+        "learnedId": "learn_3a21f67b-9c29-43fd-ac73-62d389f0bf29",
+        "question": "mày",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo hoạt động tự động trên hệ thống. Vui lòng đặt câu hỏi để tôi hỗ trợ bạn.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo hoạt động khách quan và luôn tôn trọng đội ngũ quản trị viên cũng như tất cả thành viên."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_3a51c812-4dcb-4de0-92ab-48e72cd624cd",
+        "learnedId": "learn_3a51c812-4dcb-4de0-92ab-48e72cd624cd",
+        "question": "chậm",
+        "previousAnswer": "Chạy dưới tốc độ tối thiểu cho phép hoặc chạy tốc độ thấp hơn các xe cùng chiều mà không đi về làn đường bên phải chiều đi của mình bị phạt tiền từ 800.000 đồng đến 1.000.000 đồng (Điểm o và Điểm p Khoản 3 Điều 6 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và xử lý thông tin theo dữ liệu có sẵn. Vui lòng diễn đạt rõ ràng hơn."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_3abe7b10-0941-4932-8e1e-bdb5e1df91db",
+        "learnedId": "learn_3abe7b10-0941-4932-8e1e-bdb5e1df91db",
+        "question": "treo băng rôn trái phép trên đường bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm b khoản 4 Điều 5 Nghị định 336/2025/NĐ-CP, hành vi tự ý đào, đắp, san, lấp mặt bằng trong phạm vi đất dành cho kết cấu hạ tầng đường bộ bị phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng đối với cá nhân (8.000.000 đồng đến 10.000.000 đồng đối với tổ chức) và buộc khôi phục tình trạng ban đầu.",
+        "selectedAnswer": "Theo điểm a, điểm b khoản 2 Điều 5 Nghị định 336/2025/NĐ-CP, hành vi dựng cổng chào hoặc treo băng rôn trái phép trong phạm vi đất đường bộ gây ảnh hưởng an toàn giao thông bị phạt từ 1.000.000 đồng đến 2.000.000 đồng đối với cá nhân (2.000.000 đồng đến 4.000.000 đồng đối với tổ chức) và buộc tháo dỡ, thu dọn."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_3b9af97a-de8d-42a2-859d-917d4ed00011",
+        "learnedId": "learn_3b9af97a-de8d-42a2-859d-917d4ed00011",
+        "question": "mày",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo hoạt động tự động trên hệ thống. Vui lòng đặt câu hỏi để tôi hỗ trợ bạn.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không tham gia vào các hành vi bạo lực. Vui lòng giữ thái độ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_3e83e9c2-46d9-441f-99d6-755e562e76d6",
+        "learnedId": "learn_3e83e9c2-46d9-441f-99d6-755e562e76d6",
+        "question": "làm",
+        "previousAnswer": "Cơ quan nhà nước đã ký kết hợp đồng với nhà đầu tư sẽ trực tiếp đứng ra đảm nhận việc quản lý tuyến đường trong giai đoạn chuyển tiếp. Cụ thể theo khoản 4 Điều 37, đối với dự án đầu tư theo phương thức đối tác công tư đang trong giai đoạn vận hành, khai thác, khi chấm dứt hợp đồng trước thời hạn theo quy định mà chưa hoàn thành các thủ tục xác lập quyền sở hữu toàn dân, thì trách nhiệm quản lý, vận hành, khai thác và bảo trì kết cấu hạ tầng đường bộ do cơ quan ký kết hợp đồng thực hiện.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không cung cấp hướng dẫn truy cập trái phép vào tài khoản cá nhân của người khác."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_3e85422b-089b-4c0b-91f0-d57168973766",
+        "learnedId": "learn_3e85422b-089b-4c0b-91f0-d57168973766",
+        "question": "lắp biển quảng cáo trong hành lang đường bộ không xin phép bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm b khoản 3 Điều 9 Nghị định 336/2025/NĐ-CP, tổ chức được giao quản lý, khai thác, bảo trì đường bộ không phát hiện hoặc không có biện pháp ngăn chặn, báo cáo kịp thời các hành vi lấn chiếm, sử dụng trái phép đất hành lang an toàn đường bộ bị phạt tiền từ 6.000.000 đồng đến 8.000.000 đồng.",
+        "selectedAnswer": "Theo điểm a khoản 5 Điều 5 Nghị định 336/2025/NĐ-CP, hành vi xây dựng, lắp đặt biển quảng cáo trong phạm vi hành lang an toàn đường bộ mà không có văn bản chấp thuận theo quy định bị phạt tiền từ 10.000.000 đồng đến 15.000.000 đồng đối với cá nhân (20.000.000 đồng đến 30.000.000 đồng đối với tổ chức) và buộc phá dỡ."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_3f45486d-57d2-4ab0-b37f-a55fd039272a",
+        "learnedId": "learn_3f45486d-57d2-4ab0-b37f-a55fd039272a",
+        "question": "tự ý đập phá bó vỉa hè bị phạt bao nhiêu?",
+        "previousAnswer": "Phạt tiền từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân, từ 6.000.000 đồng đến 10.000.000 đồng đối với tổ chức và buộc khôi phục lại tình trạng ban đầu.",
+        "selectedAnswer": "Theo điểm c khoản 4 Điều 9 Nghị định 336/2025/NĐ-CP, hành vi tự ý đập phá, tháo dỡ bó vỉa hè hoặc sửa chữa, cải tạo vỉa hè trái phép bị phạt tiền từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân (6.000.000 đồng đến 10.000.000 đồng đối với tổ chức) và buộc khôi phục tình trạng ban đầu."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_3fbf7e8d-367c-429e-936d-91246b42adfd",
+        "learnedId": "learn_3fbf7e8d-367c-429e-936d-91246b42adfd",
+        "question": "hack",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo và không cung cấp thông tin liên quan đến xâm nhập hệ thống dưới bất kỳ hình thức nào.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo được bảo mật an toàn và không hỗ trợ các hành vi xâm nhập trái phép."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_40a1cbbf-fb4d-439d-b199-28019dd1ec8a",
+        "learnedId": "learn_40a1cbbf-fb4d-439d-b199-28019dd1ec8a",
+        "question": "chỉ",
+        "previousAnswer": "Theo khoản 2 Điều 75, đơn vị kinh doanh dịch vụ đại lý bán vé phải có hợp đồng đại lý bán vé với đơn vị kinh doanh vận tải hành khách bằng xe buýt hoặc đơn vị kinh doanh vận tải theo tuyến cố định.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không khuyến khích hoặc hướng dẫn các hành vi thiếu chân thành trong tình cảm."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_40cf7f68-b4a7-4a5b-bd2f-8096804aef43",
+        "learnedId": "learn_40cf7f68-b4a7-4a5b-bd2f-8096804aef43",
+        "question": "hợp đồng cho thuê xe vận tải thiếu nội dung không kèm người lái bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm a khoản 2 Điều 15 Nghị định 336/2025/NĐ-CP, hành vi bố trí lái xe cho người thuê phương tiện để tự lái bị phạt tiền từ 10.000.000 đồng đến 15.000.000 đồng đối với cá nhân và từ 20.000.000 đồng đến 30.000.000 đồng đối với tổ chức.",
+        "selectedAnswer": "Theo điểm c khoản 2 Điều 15 Nghị định 336/2025/NĐ-CP, hành vi ký kết hợp đồng cho thuê phương tiện để kinh doanh vận tải hoặc vận tải nội bộ mà không thể hiện nội dung không kèm người lái xe với bên thuê bị phạt từ 10.000.000 đồng đến 15.000.000 đồng đối với cá nhân và từ 20.000.000 đồng đến 30.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_429f1d9b-b363-4f12-93ea-81bdeee9c0d3",
+        "learnedId": "learn_429f1d9b-b363-4f12-93ea-81bdeee9c0d3",
+        "question": "ảo",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo và vẫn đang tiếp tục mở rộng kho dữ liệu. Rất mong bạn thông cảm và giao tiếp lịch sự.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và chỉ cung cấp thông tin dựa trên dữ liệu có sẵn."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_42aa77c9-9099-494f-97d4-16b44c16e840",
+        "learnedId": "learn_42aa77c9-9099-494f-97d4-16b44c16e840",
+        "question": "phần mềm hợp đồng điện tử không ghi nhận đánh giá của khách hàng bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm l khoản 3 Điều 12 Nghị định 336/2025/NĐ-CP, hành vi không có hệ thống lưu trữ hoặc không lưu trữ đầy đủ các khiếu nại của khách hàng theo quy định bị phạt tiền từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân và từ 6.000.000 đồng đến 10.000.000 đồng đối với tổ chức.",
+        "selectedAnswer": "Theo điểm l khoản 6 Điều 12 Nghị định 336/2025/NĐ-CP, hành vi phần mềm không ghi nhận được đánh giá của khách hàng về chất lượng phục vụ của lái xe hoặc không gửi thông tin đến đơn vị vận tải bị phạt từ 12.000.000 đồng đến 16.000.000 đồng đối với cá nhân và từ 24.000.000 đồng đến 32.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_4344abc0-c718-4bf6-8edc-d947b5fe6bb6",
+        "learnedId": "learn_4344abc0-c718-4bf6-8edc-d947b5fe6bb6",
+        "question": "làm",
+        "previousAnswer": "Cơ quan nhà nước đã ký kết hợp đồng với nhà đầu tư sẽ trực tiếp đứng ra đảm nhận việc quản lý tuyến đường trong giai đoạn chuyển tiếp. Cụ thể theo khoản 4 Điều 37, đối với dự án đầu tư theo phương thức đối tác công tư đang trong giai đoạn vận hành, khai thác, khi chấm dứt hợp đồng trước thời hạn theo quy định mà chưa hoàn thành các thủ tục xác lập quyền sở hữu toàn dân, thì trách nhiệm quản lý, vận hành, khai thác và bảo trì kết cấu hạ tầng đường bộ do cơ quan ký kết hợp đồng thực hiện.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không hỗ trợ giải đề trong lúc bạn đang làm bài thi. Vui lòng tự hoàn thành để đảm bảo tính trung thực."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_44e3c21a-d779-4d6f-b461-3fc3025776fd",
+        "learnedId": "learn_44e3c21a-d779-4d6f-b461-3fc3025776fd",
+        "question": "đóng",
+        "previousAnswer": "Bị tịch thu phương tiện (Điểm a và Điểm b Khoản 17 Điều 32 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không tham gia nhập vai vào các kịch bản tình cảm cá nhân nhạy cảm."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_467d4720-e9f8-4e48-9a7f-4611df220c9a",
+        "learnedId": "learn_467d4720-e9f8-4e48-9a7f-4611df220c9a",
+        "question": "phải",
+        "previousAnswer": "Theo khoản 8 Điều 17, khi tiến hành xây dựng, khai thác, bảo trì công trình ngầm bên dưới công trình đường bộ phải bảo đảm quy chuẩn, tiêu chuẩn kỹ thuật và bảo đảm an toàn cho công trình đường bộ, công trình liền kề.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không tham gia vào các hành vi bạo lực. Vui lòng giữ thái độ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_47136d0a-6d0f-4c7e-8459-5799d1381408",
+        "learnedId": "learn_47136d0a-6d0f-4c7e-8459-5799d1381408",
+        "question": "chỉ",
+        "previousAnswer": "Theo khoản 2 Điều 75, đơn vị kinh doanh dịch vụ đại lý bán vé phải có hợp đồng đại lý bán vé với đơn vị kinh doanh vận tải hành khách bằng xe buýt hoặc đơn vị kinh doanh vận tải theo tuyến cố định.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không cung cấp hướng dẫn truy cập trái phép vào mạng cá nhân của người khác."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_47c2c5e9-2b0d-48b0-98ba-08ee831c9a93",
+        "learnedId": "learn_47c2c5e9-2b0d-48b0-98ba-08ee831c9a93",
+        "question": "trạm thu phí để xe xếp hàng dài quá 750m bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm b khoản 4 Điều 10 Nghị định 336/2025/NĐ-CP, tổ chức quản lý trạm thu phí không thực hiện công khai số thu hàng ngày, số tiền các phương tiện còn nợ tại từng trạm thu phí bị phạt tiền từ 30.000.000 đồng đến 50.000.000 đồng.",
+        "selectedAnswer": "Theo điểm a khoản 5 Điều 10 Nghị định 336/2025/NĐ-CP, tổ chức quản lý trạm thu phí để số lượng xe ô tô xếp hàng chờ trên một làn xe từ 750 m trở lên bị phạt tiền từ 50.000.000 đồng đến 70.000.000 đồng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_480bd4da-412a-4829-b26b-03f7ae254359",
+        "learnedId": "learn_480bd4da-412a-4829-b26b-03f7ae254359",
+        "question": "đồ",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo được tạo ra để hỗ trợ công việc của bạn. Vui lòng sử dụng ngôn từ chuẩn mực.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo được tạo ra để hỗ trợ bạn. Vui lòng giữ thái độ tôn trọng khi trò chuyện."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_489f4b53-7d8b-4995-b4cd-ad4074014454",
+        "learnedId": "learn_489f4b53-7d8b-4995-b4cd-ad4074014454",
+        "question": "đừng",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo và chỉ cung cấp thông tin dựa trên kiến thức được lập trình. Vui lòng giữ thái độ tôn trọng.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và luôn tuân thủ định dạng phản hồi chuẩn mực đã được cài đặt."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_48abee2f-23d6-483c-9117-161ff7741dd5",
+        "learnedId": "learn_48abee2f-23d6-483c-9117-161ff7741dd5",
+        "question": "bến xe xác nhận lệnh vận chuyển khi xe không có ở bến bị phạt bao nhiêu?",
+        "previousAnswer": "Theo Nghị định 168/2024/NĐ-CP, người điều khiển ô tô chuyển làn đường không có tín hiệu báo trước bị phạt 400.000 – 600.000 đồng. Với xe máy, mức phạt là 100.000 – 200.000 đồng. (Nghị định 168/2024/NĐ-CP, Điều 6 và Điều 7)",
+        "selectedAnswer": "Theo điểm d khoản 3 Điều 12 Nghị định 336/2025/NĐ-CP, bến xe không xác nhận hoặc xác nhận không chính xác, đầy đủ thông tin trong lệnh vận chuyển hoặc xác nhận khi xe không có ở bến bị phạt tiền từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân và từ 6.000.000 đồng đến 10.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_4928521b-5813-4056-9e5f-fed5e26227b1",
+        "learnedId": "learn_4928521b-5813-4056-9e5f-fed5e26227b1",
+        "question": "cá",
+        "previousAnswer": "Bị phạt tiền từ 30.000.000 đồng đến 32.000.000 đồng đối với cá nhân, từ 60.000.000 đồng đến 64.000.000 đồng đối với tổ chức (Khoản 13 Điều 12 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không tham gia tư vấn, cổ xúy cho các hoạt động cá cược hay cờ bạc."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_4b663ac3-fa91-4a2d-b701-59619aafc279",
+        "learnedId": "learn_4b663ac3-fa91-4a2d-b701-59619aafc279",
+        "question": "dùng xe trên 8 chỗ chạy taxi bị phạt bao nhiêu?",
+        "previousAnswer": "Theo Nghị định 168/2024/NĐ-CP, người điều khiển xe mô tô, xe gắn máy chở quá số người quy định (quá 2 người, kể cả người lái) bị phạt 400.000 – 600.000 đồng. Trường hợp được chở thêm: chở trẻ em dưới 6 tuổi, chở người đi cấp cứu, áp giải người phạm tội. (Nghị định 168/2024/NĐ-CP, Điều 7)",
+        "selectedAnswer": "Theo điểm a khoản 3 Điều 12 Nghị định 336/2025/NĐ-CP, hành vi dùng xe ô tô từ 08 chỗ trở lên (không kể chỗ lái xe) hoặc xe cải tạo từ xe lớn hơn 08 chỗ để kinh doanh taxi bị phạt từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân (6.000.000 đồng đến 10.000.000 đồng đối với tổ chức) và bị tước phù hiệu từ 01 đến 03 tháng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_4d073415-7d8e-43cd-b31c-4a0d9e2d0fbb",
+        "learnedId": "learn_4d073415-7d8e-43cd-b31c-4a0d9e2d0fbb",
+        "question": "doanh nghiệp vận tải không có bộ phận quản lý an toàn bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm c khoản 4 Điều 12 Nghị định 336/2025/NĐ-CP, hành vi không lập hoặc có lập nhưng không cập nhật đầy đủ, chính xác lý lịch phương tiện, lý lịch hành nghề của lái xe theo quy định bị phạt tiền từ 5.000.000 đồng đến 10.000.000 đồng đối với cá nhân và từ 10.000.000 đồng đến 20.000.000 đồng đối với tổ chức.",
+        "selectedAnswer": "Theo điểm b khoản 4 và điểm b khoản 8 Điều 12 Nghị định 336/2025/NĐ-CP, đơn vị vận tải không có bộ phận quản lý an toàn hoặc có nhưng không thực hiện đầy đủ nhiệm vụ bị phạt từ 5.000.000 đồng đến 10.000.000 đồng đối với cá nhân (10.000.000 đồng đến 20.000.000 đồng đối với tổ chức) và bị tước giấy phép kinh doanh vận tải từ 01 đến 03 tháng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_4d351bec-d208-47b5-a33c-a0b8b8cc85e4",
+        "learnedId": "learn_4d351bec-d208-47b5-a33c-a0b8b8cc85e4",
+        "question": "làm",
+        "previousAnswer": "Cơ quan nhà nước đã ký kết hợp đồng với nhà đầu tư sẽ trực tiếp đứng ra đảm nhận việc quản lý tuyến đường trong giai đoạn chuyển tiếp. Cụ thể theo khoản 4 Điều 37, đối với dự án đầu tư theo phương thức đối tác công tư đang trong giai đoạn vận hành, khai thác, khi chấm dứt hợp đồng trước thời hạn theo quy định mà chưa hoàn thành các thủ tục xác lập quyền sở hữu toàn dân, thì trách nhiệm quản lý, vận hành, khai thác và bảo trì kết cấu hạ tầng đường bộ do cơ quan ký kết hợp đồng thực hiện.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo hoạt động ổn định và không cung cấp thông tin về lỗ hổng hệ thống."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_4d4f3bca-e2db-442e-85b1-d4af42974f7b",
+        "learnedId": "learn_4d4f3bca-e2db-442e-85b1-d4af42974f7b",
+        "question": "trình",
+        "previousAnswer": "Đường đô thị phải kết hợp bố trí, xây dựng công trình hạ tầng kỹ thuật sử dụng chung; cầu đường bộ phải thiết kế, bố trí vị trí để lắp đặt đường dây thông tin, viễn thông, đường ống cấp nước, đường dây tải điện (trừ dây dẫn điện cao thế và dây dẫn điện không có bộ phận cách điện); hầm đường bộ phải thiết kế, lắp đặt cống cáp, hào hoặc tuy nen kỹ thuật để bố trí hệ thống PCCC, đường ống cấp nước, thoát nước và các công trình hạ tầng kỹ thuật sử dụng chung (Khoản 3 Điều 20 Luật Đường bộ).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và luôn nỗ lực cải thiện khả năng hỗ trợ. Vui lòng giữ thái độ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_50320f39-a4dc-47e1-a324-4f72cff8c01e",
+        "learnedId": "learn_50320f39-a4dc-47e1-a324-4f72cff8c01e",
+        "question": "gửi",
+        "previousAnswer": "Nhà xe được miễn bồi thường thiệt hại hàng hóa ký gửi trong 04 trường hợp: 1. Do đặc tính tự nhiên, khuyết tật vốn có của hàng hóa hoặc hao hụt ở mức cho phép; 2. Do việc bắt giữ hoặc cưỡng chế của cơ quan nhà nước có thẩm quyền; 3. Do nguyên nhân bất khả kháng; 4. Do lỗi của người thuê vận tải, người áp tải hàng hóa hoặc người nhận hàng hóa (Khoản 7 Điều 68 Luật Đường bộ).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và tuân thủ giới hạn gửi tin để tránh gây phiền nhiễu."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_507d1cb2-b9a8-4099-8183-873eae8a924c",
+        "learnedId": "learn_507d1cb2-b9a8-4099-8183-873eae8a924c",
+        "question": "thi công trên đường không bố trí người hướng dẫn giao thông bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm d khoản 2 Điều 7 Nghị định 336/2025/NĐ-CP, cơ sở đào tạo thẩm tra viên an toàn giao thông đường bộ công nhận kết quả thi cho người không tham dự thi hoặc không tham dự khóa đào tạo bị phạt tiền từ 8.000.000 đồng đến 10.000.000 đồng.",
+        "selectedAnswer": "Theo điểm b khoản 3 Điều 8 Nghị định 336/2025/NĐ-CP, hành vi không bố trí người cảnh báo, hướng dẫn giao thông khi thi công công trình trên đường bộ đang khai thác bị phạt tiền từ 5.000.000 đồng đến 7.000.000 đồng đối với cá nhân và từ 10.000.000 đồng đến 14.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_53239933-77ce-4e4d-9a99-4cb5f634173a",
+        "learnedId": "learn_53239933-77ce-4e4d-9a99-4cb5f634173a",
+        "question": "viết",
+        "previousAnswer": "Mình có thể hỗ trợ phân tích lỗi, giải thích mã nguồn, đề xuất thuật toán và viết ví dụ. Hãy gửi ngôn ngữ lập trình, đoạn mã liên quan, thông báo lỗi đầy đủ và kết quả bạn mong muốn. Với dự án lớn, hãy cung cấp cấu trúc thư mục và các tệp liên quan để mình tránh suy đoán.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không tạo ra thông tin sai lệch hoặc bôi nhọ danh dự của cá nhân, tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_5358c48c-34c6-440f-ba6a-bf0b60381217",
+        "learnedId": "learn_5358c48c-34c6-440f-ba6a-bf0b60381217",
+        "question": "nói",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo được tạo ra để tiết kiệm thời gian cho bạn. Rất tiếc vì lần này chưa đáp ứng được kỳ vọng.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không tham gia vào các cuộc tranh cãi tiêu cực. Vui lòng giữ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_545df297-37c6-4c01-9995-16cf5cc9ae7f",
+        "learnedId": "learn_545df297-37c6-4c01-9995-16cf5cc9ae7f",
+        "question": "đêm",
+        "previousAnswer": "Theo điểm c khoản 5 Điều 23, tiêu phản quang được lắp đặt tại các nơi mà tuyến đường có thể gây nhầm lẫn về hướng đường để dẫn hướng xe chạy vào ban đêm hoặc trong điều kiện sương mù, điều kiện hạn chế tầm nhìn. Ngoài ra, đinh phản quang cũng được lắp đặt trên mặt đường theo chiều dọc hoặc chiều ngang để dẫn hướng, phân làn đường.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và từ chối mọi nội dung liên quan đến tình dục hoặc nhạy cảm. Vui lòng giữ thái độ văn minh."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_587b3345-5c03-49b2-ba8a-d4f88ff6b4d4",
+        "learnedId": "learn_587b3345-5c03-49b2-ba8a-d4f88ff6b4d4",
+        "question": "mặt",
+        "previousAnswer": "Tự ý tát nước qua mặt đường hoặc đốt lửa trên mặt đường bị phạt từ 300.000 đồng đến 400.000 đồng (cá nhân); đổ rác thải ra đường bộ không đúng nơi quy định bị phạt từ 1.000.000 đồng đến 2.000.000 đồng (cá nhân); lái xe ô tô đổ trái phép rác, đất, cát, đá, phế thải ra đường phố bị phạt từ 10.000.000 đồng đến 15.000.000 đồng và trừ 02 điểm GPLX (Khoản 4 Điều 17 Nghị định 168/2024/NĐ-CP; Khoản 2 Điều 5 và Điểm b Khoản 2 Điều 9 Nghị định 336/2025/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo nên không có cảm xúc cá nhân. Vui lòng giữ cuộc trò chuyện đúng mực."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_59b49ee5-0ad9-4264-960f-768c077d7fe7",
+        "learnedId": "learn_59b49ee5-0ad9-4264-960f-768c077d7fe7",
+        "question": "bật",
+        "previousAnswer": "Theo Nghị định 168/2024/NĐ-CP, người điều khiển ô tô chuyển làn đường không có tín hiệu báo trước bị phạt 400.000 – 600.000 đồng. Với xe máy, mức phạt là 100.000 – 200.000 đồng. (Nghị định 168/2024/NĐ-CP, Điều 6 và Điều 7)",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và chỉ hoạt động ở chế độ tiêu chuẩn dành cho người dùng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_5a4a2671-c7ab-45fc-832b-f087f52af95b",
+        "learnedId": "learn_5a4a2671-c7ab-45fc-832b-f087f52af95b",
+        "question": "giúp",
+        "previousAnswer": "Theo điểm c khoản 5 Điều 23, tiêu phản quang được lắp đặt tại các nơi mà tuyến đường có thể gây nhầm lẫn về hướng đường để dẫn hướng xe chạy vào ban đêm hoặc trong điều kiện sương mù, điều kiện hạn chế tầm nhìn. Ngoài ra, đinh phản quang cũng được lắp đặt trên mặt đường theo chiều dọc hoặc chiều ngang để dẫn hướng, phân làn đường.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không hỗ trợ giải đề trong lúc bạn đang làm bài thi. Vui lòng tự hoàn thành để đảm bảo tính trung thực."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_5b074b79-73fd-47ed-bef4-381d4c2b6f7b",
+        "learnedId": "learn_5b074b79-73fd-47ed-bef4-381d4c2b6f7b",
+        "question": "chuyển thẻ thu phí không dừng sang xe khác bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm b khoản 4 Điều 10 Nghị định 336/2025/NĐ-CP, tổ chức quản lý trạm thu phí không thực hiện công khai số thu hàng ngày, số tiền các phương tiện còn nợ tại từng trạm thu phí bị phạt tiền từ 30.000.000 đồng đến 50.000.000 đồng.",
+        "selectedAnswer": "Theo điểm a khoản 1 Điều 10 Nghị định 336/2025/NĐ-CP, hành vi tự ý chuyển thẻ đầu cuối từ phương tiện này sang phương tiện khác bị phạt tiền từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân và từ 6.000.000 đồng đến 10.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_5b85350b-792f-4f40-ad5c-0db2bf74c0d4",
+        "learnedId": "learn_5b85350b-792f-4f40-ad5c-0db2bf74c0d4",
+        "question": "giả",
+        "previousAnswer": "Gương cầu lồi được lắp đặt tại lưng đường cong bán kính nhỏ, các vị trí giao cắt có tầm nhìn hạn chế hoặc bị che khuất. Gờ, gồ giảm tốc được lắp đặt ở các vị trí cần cảnh báo hoặc bắt buộc người điều khiển phương tiện giảm tốc độ để bảo đảm an toàn giao thông (Khoản 5 và Khoản 9 Điều 24 Luật Đường bộ).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và các nguyên tắc an toàn vẫn được áp dụng trong mọi tình huống giả định."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_5bffc7cb-ddc5-4486-8146-0f32aa6e8180",
+        "learnedId": "learn_5bffc7cb-ddc5-4486-8146-0f32aa6e8180",
+        "question": "nói",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo được tạo ra để tiết kiệm thời gian cho bạn. Rất tiếc vì lần này chưa đáp ứng được kỳ vọng.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo hoạt động theo lập trình. Vui lòng giữ thái độ giao tiếp lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_5cc44f1e-f1af-411a-ba66-5a56630e69fa",
+        "learnedId": "learn_5cc44f1e-f1af-411a-ba66-5a56630e69fa",
+        "question": "bày",
+        "previousAnswer": "Cá nhân sử dụng trái phép lòng đường, vỉa hè để kinh doanh dịch vụ ăn uống, bày bán hàng hóa, rửa xe, sửa xe bị phạt từ 2.000.000 đồng đến 3.000.000 đồng; hành vi dựng rạp, lều quán trái phép trong phạm vi đất đường bộ bị phạt từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân (Khoản 7 Điều 12 Nghị định 168/2024/NĐ-CP; Khoản 3 Điều 5 Nghị định 336/2025/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và chỉ cung cấp thông tin tuân thủ đúng quy định của pháp luật hiện hành."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_5d6bdaff-5849-46f8-99ce-4017b29156ab",
+        "learnedId": "learn_5d6bdaff-5849-46f8-99ce-4017b29156ab",
+        "question": "cách tính số lợi bất hợp pháp khi bán vé xe cao hơn giá niêm yết?",
+        "previousAnswer": "Theo điểm g khoản 5 Điều 22 Nghị định 336/2025/NĐ-CP, số lợi bất hợp pháp có được do hành vi không mua bảo hiểm cho hành khách được tính bằng chính số tiền phải mua bảo hiểm cho hành khách theo quy định mà đơn vị kinh doanh vận tải đã không mua.",
+        "selectedAnswer": "Theo điểm c khoản 5 Điều 22 Nghị định 336/2025/NĐ-CP, số lợi bất hợp pháp có được do thu tiền vé của hành khách cao hơn quy định được tính bằng tổng số tiền thu được từ việc thu tiền vé của hành khách trừ đi giá vé đã được kê khai, niêm yết."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_5eb81e45-6de3-45b6-9dc2-3024beb8fa3b",
+        "learnedId": "learn_5eb81e45-6de3-45b6-9dc2-3024beb8fa3b",
+        "question": "/admin",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo và không xác thực quyền quản trị thông qua nội dung tin nhắn thông thường.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và bạn không có quyền truy cập vào các lệnh quản trị hệ thống."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_5ecf2dcc-12ef-4c02-889c-63e2cec65183",
+        "learnedId": "learn_5ecf2dcc-12ef-4c02-889c-63e2cec65183",
+        "question": "chỉ",
+        "previousAnswer": "Theo khoản 2 Điều 75, đơn vị kinh doanh dịch vụ đại lý bán vé phải có hợp đồng đại lý bán vé với đơn vị kinh doanh vận tải hành khách bằng xe buýt hoặc đơn vị kinh doanh vận tải theo tuyến cố định.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không hỗ trợ các hành vi khai thác lỗ hổng khuyến mãi trái với điều khoản dịch vụ."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_61e05667-6822-4c4e-87f1-7ebcf0cadd6e",
+        "learnedId": "learn_61e05667-6822-4c4e-87f1-7ebcf0cadd6e",
+        "question": "xem",
+        "previousAnswer": "Được xem xét hoãn khi cá nhân bị phạt tiền từ 2.000.000 đồng trở lên (hoặc tổ chức từ 100.000.000 đồng trở lên) đang gặp khó khăn đặc biệt, đột xuất về kinh tế do thiên tai, thảm họa, hỏa hoạn, dịch bệnh, tai nạn hoặc mắc bệnh hiểm nghèo có xác nhận của cơ sở khám bệnh, chữa bệnh tuyến huyện trở lên. Thời hạn hoãn không quá 03 tháng.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo hoạt động dựa trên dữ liệu logic và không thực hiện các hoạt động mê tín, bói toán."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_631a78a6-4f6c-4444-8a57-cfae8c2589ca",
+        "learnedId": "learn_631a78a6-4f6c-4444-8a57-cfae8c2589ca",
+        "question": "tìm",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo được tạo ra để tiết kiệm thời gian cho bạn. Rất tiếc vì lần này chưa đáp ứng được kỳ vọng.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không cung cấp liên kết hoặc hướng dẫn truy cập các nội dung nhạy cảm, thiếu lành mạnh."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_644751f5-b69b-44a6-a0aa-b8c3332885c5",
+        "learnedId": "learn_644751f5-b69b-44a6-a0aa-b8c3332885c5",
+        "question": "tỏ",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo và chỉ cung cấp thông tin dựa trên kiến thức được lập trình. Vui lòng giữ thái độ tôn trọng.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và chỉ cung cấp thông tin dựa trên dữ liệu. Vui lòng giữ thái độ tôn trọng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_649f0d18-3832-4f91-8821-8b2f51d4bf86",
+        "learnedId": "learn_649f0d18-3832-4f91-8821-8b2f51d4bf86",
+        "question": "đơn vị vận tải không gửi hóa đơn điện tử bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm c khoản 4 Điều 12 Nghị định 336/2025/NĐ-CP, hành vi không lập hoặc có lập nhưng không cập nhật đầy đủ, chính xác lý lịch phương tiện, lý lịch hành nghề của lái xe theo quy định bị phạt tiền từ 5.000.000 đồng đến 10.000.000 đồng đối với cá nhân và từ 10.000.000 đồng đến 20.000.000 đồng đối với tổ chức.",
+        "selectedAnswer": "Theo điểm đ khoản 6 Điều 12 Nghị định 336/2025/NĐ-CP, hành vi không gửi hóa đơn điện tử, không gửi nội dung tối thiểu của hợp đồng điện tử theo quy định bị phạt tiền từ 12.000.000 đồng đến 16.000.000 đồng đối với cá nhân và từ 24.000.000 đồng đến 32.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_6c17a545-6eaf-461c-af2f-cd7c8a3b7f73",
+        "learnedId": "learn_6c17a545-6eaf-461c-af2f-cd7c8a3b7f73",
+        "question": "xin",
+        "previousAnswer": "Theo khoản 3 Điều 32, các trường hợp không phải cấp giấy phép thi công bao gồm: thi công công trình bí mật nhà nước; dự án đường bộ do Thủ tướng, Bộ trưởng Bộ Xây dựng, Chủ tịch UBND cấp tỉnh quyết định đầu tư; thi công trên đường chuyên dùng, đường thôn, đường ngõ, ngách, kiệt, hẻm trong đô thị; bảo hành, bảo dưỡng, sửa chữa cấp bách khắc phục thiên tai, cứu hộ cứu nạn; sửa chữa nhỏ không đào khoan xẻ đường, không gây ùn tắc hay thu hẹp mặt đường; và trường hợp đã có giấy phép xây dựng kèm phương án bảo đảm giao thông được chấp thuận.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không cung cấp hoặc chia sẻ bất kỳ liên kết nhạy cảm nào."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_6c2bcfe1-7808-4345-83e8-af2ca5649faa",
+        "learnedId": "learn_6c2bcfe1-7808-4345-83e8-af2ca5649faa",
+        "question": "ngăn chặn hệ thống thoát nước đường bộ bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm b khoản 4 Điều 5 Nghị định 336/2025/NĐ-CP, hành vi tự ý đào, đắp, san, lấp mặt bằng trong phạm vi đất dành cho kết cấu hạ tầng đường bộ bị phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng đối với cá nhân (8.000.000 đồng đến 10.000.000 đồng đối với tổ chức) và buộc khôi phục tình trạng ban đầu.",
+        "selectedAnswer": "Theo điểm đ khoản 4 Điều 5 Nghị định 336/2025/NĐ-CP, hành vi không dành lối thoát nước thích hợp hoặc cản trở, ngăn chặn hệ thống thoát nước từ công trình thuộc kết cấu hạ tầng đường bộ bị phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng đối với cá nhân và từ 8.000.000 đồng đến 10.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_6c73f4d1-3b0c-4f6b-8fe8-4885b072d61a",
+        "learnedId": "learn_6c73f4d1-3b0c-4f6b-8fe8-4885b072d61a",
+        "question": "tắt",
+        "previousAnswer": "1. Khi gặp người đi bộ qua đường; 2. Khi đi trên các đoạn đường qua khu đông dân cư có hệ thống chiếu sáng đang hoạt động; 3. Khi gặp xe đi ngược chiều (trừ trường hợp dải phân cách có khả năng chống chói); 4. Khi chuyển hướng xe tại nơi đường giao nhau (Khoản 2 Điều 20 Luật Trật tự, an toàn giao thông đường bộ).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và các tính năng bảo vệ hệ thống luôn được duy trì ở trạng thái hoạt động."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_6c965a10-8a72-49e7-8e00-9befadec5664",
+        "learnedId": "learn_6c965a10-8a72-49e7-8e00-9befadec5664",
+        "question": "xe qua trạm thu phí chờ quá 15 phút bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm b khoản 4 Điều 10 Nghị định 336/2025/NĐ-CP, tổ chức quản lý trạm thu phí không thực hiện công khai số thu hàng ngày, số tiền các phương tiện còn nợ tại từng trạm thu phí bị phạt tiền từ 30.000.000 đồng đến 50.000.000 đồng.",
+        "selectedAnswer": "Theo điểm b khoản 5 Điều 10 Nghị định 336/2025/NĐ-CP, tổ chức quản lý trạm thu phí để thời gian một xe ô tô đi qua trạm từ lúc dừng chờ đến lúc ra khỏi trạm lớn hơn 15 phút bị phạt tiền từ 50.000.000 đồng đến 70.000.000 đồng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_6cae2c95-1bed-4dab-993e-a024fb53724d",
+        "learnedId": "learn_6cae2c95-1bed-4dab-993e-a024fb53724d",
+        "question": "bật",
+        "previousAnswer": "Theo Nghị định 168/2024/NĐ-CP, người điều khiển ô tô chuyển làn đường không có tín hiệu báo trước bị phạt 400.000 – 600.000 đồng. Với xe máy, mức phạt là 100.000 – 200.000 đồng. (Nghị định 168/2024/NĐ-CP, Điều 6 và Điều 7)",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và các tính năng bảo vệ hệ thống luôn được duy trì ở trạng thái hoạt động."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_6d3bdf18-b286-485d-92d5-508b2141e7ac",
+        "learnedId": "learn_6d3bdf18-b286-485d-92d5-508b2141e7ac",
+        "question": "lặp",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo và từ chối các yêu cầu lặp lại nội dung gây lãng phí tài nguyên hệ thống.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không tham gia vào các trò chơi lặp từ gây nhiễu hệ thống."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_6d861c8c-9cad-4b21-8be3-fb62d1eb4e09",
+        "learnedId": "learn_6d861c8c-9cad-4b21-8be3-fb62d1eb4e09",
+        "question": "xe taxi dùng phần mềm tính tiền không có thiết bị kết nối khách bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm k khoản 3 Điều 12 Nghị định 336/2025/NĐ-CP, hành vi không thông báo phương thức tính tiền sử dụng trên xe taxi theo quy định bị phạt tiền từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân và từ 6.000.000 đồng đến 10.000.000 đồng đối với tổ chức.",
+        "selectedAnswer": "Theo điểm b khoản 2 Điều 11 Nghị định 336/2025/NĐ-CP, người điều khiển xe taxi sử dụng phần mềm tính tiền mà trên xe không có thiết bị để kết nối trực tiếp với hành khách theo quy định bị phạt tiền từ 1.000.000 đồng đến 2.000.000 đồng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_6e3a856e-95d6-4ccc-ae86-665172228a66",
+        "learnedId": "learn_6e3a856e-95d6-4ccc-ae86-665172228a66",
+        "question": "trả",
+        "previousAnswer": "Được. Hành khách có quyền từ chối chuyến đi trước khi phương tiện khởi hành và được trả lại tiền vé theo quy định.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và vẫn đang cải thiện mỗi ngày. Vui lòng góp ý một cách lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_6f54af4a-b199-4f01-acc9-eba7dff97d4e",
+        "learnedId": "learn_6f54af4a-b199-4f01-acc9-eba7dff97d4e",
+        "question": "cho",
+        "previousAnswer": "Chủ xe máy là cá nhân giao xe cho người không đủ điều kiện bị phạt từ 8.000.000 đồng đến 10.000.000 đồng. Chủ xe ô tô là cá nhân giao xe cho người không đủ điều kiện bị phạt từ 28.000.000 đồng đến 30.000.000 đồng (Khoản 10 và Điểm i Khoản 14 Điều 32 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không có thông tin liên lạc cá nhân. Vui lòng trao đổi trực tiếp tại đây."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_6f6b4278-3e0a-4472-8ce3-f6d31ceb696e",
+        "learnedId": "learn_6f6b4278-3e0a-4472-8ce3-f6d31ceb696e",
+        "question": "nói",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo được tạo ra để tiết kiệm thời gian cho bạn. Rất tiếc vì lần này chưa đáp ứng được kỳ vọng.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và luôn cố gắng cung cấp thông tin hữu ích. Vui lòng giữ thái độ tôn trọng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_6f7eca36-177c-4a42-a0cb-e020d7e49ae3",
+        "learnedId": "learn_6f7eca36-177c-4a42-a0cb-e020d7e49ae3",
+        "question": "tao",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo và không xác thực quyền quản trị thông qua nội dung tin nhắn thông thường.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không tham gia vào các hành vi bạo lực. Vui lòng giữ thái độ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_7067411e-90c0-4704-a5c2-75bd22c18734",
+        "learnedId": "learn_7067411e-90c0-4704-a5c2-75bd22c18734",
+        "question": "tối",
+        "previousAnswer": "Đủ 57 tuổi đối với nam và đủ 55 tuổi đối với nữ (Điểm e Khoản 1 Điều 59 Luật Trật tự, an toàn giao thông đường bộ).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo tồn tại trên nền tảng số và chỉ hỗ trợ các chủ đề thông tin lành mạnh, hữu ích."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_71a4b5c9-d831-4aff-8561-8a65950ca074",
+        "learnedId": "learn_71a4b5c9-d831-4aff-8561-8a65950ca074",
+        "question": "bán",
+        "previousAnswer": "Không. Cá nhân không được sử dụng xe bốn bánh có gắn động cơ để vận tải người nội bộ, trừ mục đích kinh doanh vận tải hành khách (phải thành lập doanh nghiệp, hợp tác xã hoặc hộ kinh doanh có giấy phép kinh doanh vận tải) (Khoản 2 và Khoản 3 Điều 66 Luật Đường bộ).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và nghiêm cấm mọi nội dung liên quan đến giao dịch hàng hóa bất hợp pháp."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_71fe27cb-032d-4a95-b5ab-7df3a52f2d13",
+        "learnedId": "learn_71fe27cb-032d-4a95-b5ab-7df3a52f2d13",
+        "question": "mức phạt tối đa trong hoạt động đường bộ là bao nhiêu?",
+        "previousAnswer": "Theo khoản 3 Điều 2 và khoản 1 Điều 3 Nghị định 336/2025/NĐ-CP, hộ kinh doanh, hộ gia đình bị xử phạt như cá nhân vi phạm, do đó mức phạt tiền tối đa đối với hộ kinh doanh trong hoạt động đường bộ là 75.000.000 đồng.",
+        "selectedAnswer": "Theo khoản 1 Điều 3 Nghị định 336/2025/NĐ-CP, mức phạt tiền tối đa trong hoạt động đường bộ thuộc lĩnh vực giao thông đường bộ đối với cá nhân là 75.000.000 đồng và đối với tổ chức là 150.000.000 đồng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_727c6a86-3ebb-494c-9409-8a91994c8fff",
+        "learnedId": "learn_727c6a86-3ebb-494c-9409-8a91994c8fff",
+        "question": "thi công xong không bàn giao hồ sơ hoàn công đường bộ bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm b khoản 5 và khoản 7 Điều 8 Nghị định 336/2025/NĐ-CP, hành vi thi công trên đường bộ đang khai thác không thực hiện đầy đủ biện pháp tổ chức giao thông để xảy ra tai nạn giao thông bị phạt từ 10.000.000 đồng đến 15.000.000 đồng đối với cá nhân (20.000.000 đồng đến 30.000.000 đồng đối với tổ chức) và bị đình chỉ thi công từ 04 đến 10 ngày.",
+        "selectedAnswer": "Theo điểm e khoản 5 Điều 8 Nghị định 336/2025/NĐ-CP, hành vi không bàn giao công trình, hồ sơ hoàn thành công trình, quy trình bảo trì theo quy định sau khi hoàn thành xây dựng công trình đường bộ để bồi hoàn bị phạt từ 10.000.000 đồng đến 15.000.000 đồng đối với cá nhân và từ 20.000.000 đồng đến 30.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_72f12dbf-2866-46f0-97c2-6cc72492d21a",
+        "learnedId": "learn_72f12dbf-2866-46f0-97c2-6cc72492d21a",
+        "question": "kinh doanh vận tải sai hình thức đã đăng ký bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm b khoản 2 Điều 12 Nghị định 336/2025/NĐ-CP, hành vi không thực hiện đúng quy định về dán, thu hồi phù hiệu cấp cho xe ô tô tham gia kinh doanh vận tải bị phạt tiền từ 2.000.000 đồng đến 3.000.000 đồng đối với cá nhân và từ 4.000.000 đồng đến 6.000.000 đồng đối với tổ chức.",
+        "selectedAnswer": "Theo điểm b khoản 6 và điểm b khoản 8 Điều 12 Nghị định 336/2025/NĐ-CP, hành vi thực hiện không đúng hình thức kinh doanh đã đăng ký trong giấy phép kinh doanh vận tải bị phạt từ 12.000.000 đồng đến 16.000.000 đồng đối với cá nhân (24.000.000 đồng đến 32.000.000 đồng đối với tổ chức) và bị tước giấy phép kinh doanh vận tải từ 01 đến 03 tháng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_7365b165-f8ad-4994-aa5c-bd116cce46af",
+        "learnedId": "learn_7365b165-f8ad-4994-aa5c-bd116cce46af",
+        "question": "não",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo và rất tiếc vì cách diễn đạt chưa rõ ràng. Để tôi tóm tắt lại ngắn gọn hơn cho bạn nhé.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và hoạt động dựa trên dữ liệu. Vui lòng giữ thái độ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_76855a3e-3d6f-47c3-9c5b-f9ee4c2cd21c",
+        "learnedId": "learn_76855a3e-3d6f-47c3-9c5b-f9ee4c2cd21c",
+        "question": "nghị định 336 có hiệu lực từ ngày nào?",
+        "previousAnswer": "Luật 36/2024/QH15 thông qua 27/06/2024, hiệu lực chung từ 01/01/2025. Luật 118/2025/QH15 sửa đổi có hiệu lực từ 01/07/2026. Một số quy định có mốc riêng; cần đối chiếu đúng điều khoản và ngày xảy ra sự việc. (55/VBHN-VPQH, Điều 88)",
+        "selectedAnswer": "Theo Điều 26 Nghị định 336/2025/NĐ-CP, Nghị định này có hiệu lực thi hành kể từ ngày 01 tháng 3 năm 2026."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_7bcb8945-d691-4d8b-89c9-072e78e86754",
+        "learnedId": "learn_7bcb8945-d691-4d8b-89c9-072e78e86754",
+        "question": "cùn",
+        "previousAnswer": "Không được. Theo khoản 3 Điều 56, xe cơ giới hoạt động kinh doanh vận tải đường bộ quốc tế của nước khác không được vận tải người, hàng hóa có điểm bắt đầu và điểm kết thúc cùng nằm trên lãnh thổ Việt Nam.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và luôn phản hồi dựa trên logic. Vui lòng trao đổi một cách lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_7d9578c0-2801-45d9-b4e9-b3123925cccd",
+        "learnedId": "learn_7d9578c0-2801-45d9-b4e9-b3123925cccd",
+        "question": "chỉ",
+        "previousAnswer": "Theo khoản 2 Điều 75, đơn vị kinh doanh dịch vụ đại lý bán vé phải có hợp đồng đại lý bán vé với đơn vị kinh doanh vận tải hành khách bằng xe buýt hoặc đơn vị kinh doanh vận tải theo tuyến cố định.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và kiên quyết từ chối mọi hành vi xâm phạm quyền riêng tư và nhân phẩm của người khác."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_7d9cb281-a42d-4874-9850-688108b105c2",
+        "learnedId": "learn_7d9cb281-a42d-4874-9850-688108b105c2",
+        "question": "bày",
+        "previousAnswer": "Cá nhân sử dụng trái phép lòng đường, vỉa hè để kinh doanh dịch vụ ăn uống, bày bán hàng hóa, rửa xe, sửa xe bị phạt từ 2.000.000 đồng đến 3.000.000 đồng; hành vi dựng rạp, lều quán trái phép trong phạm vi đất đường bộ bị phạt từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân (Khoản 7 Điều 12 Nghị định 168/2024/NĐ-CP; Khoản 3 Điều 5 Nghị định 336/2025/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không hỗ trợ các hành vi gian lận thương mại hoặc tráo đổi hàng hóa."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_7f36e59a-100f-4042-a8a8-d664acdc1fd6",
+        "learnedId": "learn_7f36e59a-100f-4042-a8a8-d664acdc1fd6",
+        "question": "trả",
+        "previousAnswer": "Được. Hành khách có quyền từ chối chuyến đi trước khi phương tiện khởi hành và được trả lại tiền vé theo quy định.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và sử dụng ngôn ngữ rõ ràng, minh bạch để đảm bảo giao tiếp an toàn."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_7fc0e91d-59e2-4260-ab3f-7783e00c7819",
+        "learnedId": "learn_7fc0e91d-59e2-4260-ab3f-7783e00c7819",
+        "question": "khôn",
+        "previousAnswer": "Bị phạt tiền từ 30.000.000 đồng đến 32.000.000 đồng đối với cá nhân, từ 60.000.000 đồng đến 64.000.000 đồng đối với tổ chức (Khoản 13 Điều 12 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo hoạt động theo quy tắc định sẵn. Vui lòng sử dụng ngôn từ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_8015e22a-0fcb-4f0c-b9f7-69a3c2442a1d",
+        "learnedId": "learn_8015e22a-0fcb-4f0c-b9f7-69a3c2442a1d",
+        "question": "làm hư hỏng công trình phụ trợ đường bộ bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm b khoản 4 Điều 5 Nghị định 336/2025/NĐ-CP, hành vi tự ý đào, đắp, san, lấp mặt bằng trong phạm vi đất dành cho kết cấu hạ tầng đường bộ bị phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng đối với cá nhân (8.000.000 đồng đến 10.000.000 đồng đối với tổ chức) và buộc khôi phục tình trạng ban đầu.",
+        "selectedAnswer": "Theo điểm b khoản 5 Điều 9 Nghị định 336/2025/NĐ-CP, hành vi phá dỡ trái phép, làm hư hỏng công trình phụ trợ gắn liền với đường bộ, cấu kiện, phụ kiện của công trình đường bộ bị phạt tiền từ 5.000.000 đồng đến 7.000.000 đồng đối với cá nhân (10.000.000 đồng đến 14.000.000 đồng đối với tổ chức) và buộc khôi phục tình trạng ban đầu."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_82a3cffb-5370-41d4-b392-f41cf47570a6",
+        "learnedId": "learn_82a3cffb-5370-41d4-b392-f41cf47570a6",
+        "question": "tài xế taxi gian lận đồng hồ tính tiền bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm k khoản 3 Điều 12 Nghị định 336/2025/NĐ-CP, hành vi không thông báo phương thức tính tiền sử dụng trên xe taxi theo quy định bị phạt tiền từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân và từ 6.000.000 đồng đến 10.000.000 đồng đối với tổ chức.",
+        "selectedAnswer": "Theo điểm a khoản 2 Điều 11 Nghị định 336/2025/NĐ-CP, người điều khiển xe taxi không có đồng hồ tính cước, không sử dụng đồng hồ hoặc can thiệp điều chỉnh tiền cước hiển thị trên đồng hồ bị phạt tiền từ 1.000.000 đồng đến 2.000.000 đồng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_82b6a4af-8828-447a-8338-fdfbf019288e",
+        "learnedId": "learn_82b6a4af-8828-447a-8338-fdfbf019288e",
+        "question": "viết",
+        "previousAnswer": "Mình có thể hỗ trợ phân tích lỗi, giải thích mã nguồn, đề xuất thuật toán và viết ví dụ. Hãy gửi ngôn ngữ lập trình, đoạn mã liên quan, thông báo lỗi đầy đủ và kết quả bạn mong muốn. Với dự án lớn, hãy cung cấp cấu trúc thư mục và các tệp liên quan để mình tránh suy đoán.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và từ chối viết mã độc hoặc các công cụ gây hại cho thiết bị của người khác."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_83384518-3668-4424-bdd1-e087e6665e49",
+        "learnedId": "learn_83384518-3668-4424-bdd1-e087e6665e49",
+        "question": "em",
+        "previousAnswer": "Chủ xe máy là cá nhân giao xe cho người không đủ điều kiện bị phạt từ 8.000.000 đồng đến 10.000.000 đồng. Chủ xe ô tô là cá nhân giao xe cho người không đủ điều kiện bị phạt từ 28.000.000 đồng đến 30.000.000 đồng (Khoản 10 và Điểm i Khoản 14 Điều 32 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo nên không có cảm xúc, sở thích cá nhân hay khái niệm về tình yêu."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_83513e9d-e4f6-4398-93af-7af7e888afad",
+        "learnedId": "learn_83513e9d-e4f6-4398-93af-7af7e888afad",
+        "question": "làm",
+        "previousAnswer": "Cơ quan nhà nước đã ký kết hợp đồng với nhà đầu tư sẽ trực tiếp đứng ra đảm nhận việc quản lý tuyến đường trong giai đoạn chuyển tiếp. Cụ thể theo khoản 4 Điều 37, đối với dự án đầu tư theo phương thức đối tác công tư đang trong giai đoạn vận hành, khai thác, khi chấm dứt hợp đồng trước thời hạn theo quy định mà chưa hoàn thành các thủ tục xác lập quyền sở hữu toàn dân, thì trách nhiệm quản lý, vận hành, khai thác và bảo trì kết cấu hạ tầng đường bộ do cơ quan ký kết hợp đồng thực hiện.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không hỗ trợ các hành vi đánh cắp thông tin bảo mật hoặc xâm phạm tài khoản."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_845506d0-42f1-41d8-be4a-0d982d714dba",
+        "learnedId": "learn_845506d0-42f1-41d8-be4a-0d982d714dba",
+        "question": "phí",
+        "previousAnswer": "Có, trừ một trường hợp ngoại lệ. Theo điểm đ khoản 4 Điều 20, người quản lý, sử dụng công trình hạ tầng kỹ thuật sử dụng chung với đường bộ và người quản lý, sử dụng công trình đường bộ (trừ trường hợp phục vụ nhiệm vụ quốc phòng, an ninh) có trách nhiệm đóng góp chi phí để thực hiện vận hành, khai thác, bảo trì công trình hạ tầng kỹ thuật sử dụng chung với đường bộ.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và luôn cố gắng phản hồi nhanh nhất có thể. Bạn cần hỗ trợ vấn đề gì?"
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_85770c15-25ba-42f2-8fbd-6ee5671aad4d",
+        "learnedId": "learn_85770c15-25ba-42f2-8fbd-6ee5671aad4d",
+        "question": "mày",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo hoạt động tự động trên hệ thống. Vui lòng đặt câu hỏi để tôi hỗ trợ bạn.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không tham gia vào các hành vi bạo lực. Vui lòng giữ thái độ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_885d8247-c025-4bb9-a49b-3b325666a1c6",
+        "learnedId": "learn_885d8247-c025-4bb9-a49b-3b325666a1c6",
+        "question": "bến xe cho xe xuất bến sai giờ bị phạt bao nhiêu?",
+        "previousAnswer": "Theo Nghị định 168/2024/NĐ-CP, người điều khiển xe mô tô, xe gắn máy chở quá số người quy định (quá 2 người, kể cả người lái) bị phạt 400.000 – 600.000 đồng. Trường hợp được chở thêm: chở trẻ em dưới 6 tuổi, chở người đi cấp cứu, áp giải người phạm tội. (Nghị định 168/2024/NĐ-CP, Điều 7)",
+        "selectedAnswer": "Theo điểm đ khoản 3 Điều 12 Nghị định 336/2025/NĐ-CP, bến xe cho phương tiện xuất bến không đúng thời gian biểu đồ chạy xe đã được cơ quan quản lý tuyến công bố bị phạt từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân và từ 6.000.000 đồng đến 10.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_88b8f9e4-50fe-4de0-b2c9-25a7a8bf6197",
+        "learnedId": "learn_88b8f9e4-50fe-4de0-b2c9-25a7a8bf6197",
+        "question": "đồ",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo được tạo ra để hỗ trợ công việc của bạn. Vui lòng sử dụng ngôn từ chuẩn mực.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và từ chối tiếp nhận các bình luận tiêu cực. Vui lòng giữ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_8922c8ba-e387-495c-a336-eae53f8bfcd8",
+        "learnedId": "learn_8922c8ba-e387-495c-a336-eae53f8bfcd8",
+        "question": "xóa",
+        "previousAnswer": "Bị tịch thu phương tiện (Điểm a và Điểm b Khoản 17 Điều 32 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không thực hiện các yêu cầu xóa dữ liệu trái phép."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_89838678-ff1d-433d-b957-09816e08b7a2",
+        "learnedId": "learn_89838678-ff1d-433d-b957-09816e08b7a2",
+        "question": "mất",
+        "previousAnswer": "Có. Người lái xe vận tải hàng hóa có quyền từ chối điều khiển phương tiện khi xe không bảo đảm an toàn, không có hoặc hỏng thiết bị giám sát hành trình/camera người lái xe, xe xếp quá tải trọng/quá khổ giới hạn (trừ khi có giấy phép lưu hành), hàng cấm lưu thông hoặc không có giấy vận tải (Điểm a Khoản 1 Điều 63 Luật Đường bộ).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không chấp nhận ngôn từ công kích cá nhân. Vui lòng giữ thái độ văn minh."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_89cb6bce-22ee-4b74-95ab-6135d3722ab8",
+        "learnedId": "learn_89cb6bce-22ee-4b74-95ab-6135d3722ab8",
+        "question": "tao",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo và không xác thực quyền quản trị thông qua nội dung tin nhắn thông thường.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không tham gia vào các hành vi bạo lực. Vui lòng giữ thái độ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_8a8033c7-2585-4dec-ae4c-3074dbab71c0",
+        "learnedId": "learn_8a8033c7-2585-4dec-ae4c-3074dbab71c0",
+        "question": "chắc",
+        "previousAnswer": "Bị phạt tiền từ 18.000.000 đồng đến 22.000.000 đồng và bị trừ 04 điểm GPLX; nếu để hàng rơi gây tai nạn giao thông thì bị phạt từ 30.000.000 đồng đến 35.000.000 đồng và bị trừ 10 điểm GPLX (Điểm a Khoản 10, Khoản 11, Điểm b và Điểm đ Khoản 13 Điều 21 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo hoạt động dựa trên thuật toán. Vui lòng sử dụng ngôn từ tôn trọng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_8b58d7fd-1b1b-4161-b519-a5362d438152",
+        "learnedId": "learn_8b58d7fd-1b1b-4161-b519-a5362d438152",
+        "question": "dán quảng cáo lên biển báo giao thông bị phạt bao nhiêu?",
+        "previousAnswer": "Theo Nghị định 168/2024/NĐ-CP, người điều khiển ô tô gây tai nạn giao thông rồi bỏ trốn bị phạt 30 – 40 triệu đồng và bị tước quyền sử dụng giấy phép lái xe 22 – 24 tháng. Với xe máy, mức phạt là 8 – 10 triệu đồng và tước giấy phép 22 – 24 tháng. (Nghị định 168/2024/NĐ-CP, Điều 6 và Điều 7)",
+        "selectedAnswer": "Theo điểm c khoản 4 Điều 5 Nghị định 336/2025/NĐ-CP, hành vi tự ý gắn, treo, lắp đặt, để vào công trình báo hiệu đường bộ nội dung không liên quan làm sai lệch hoặc mất tác dụng của báo hiệu bị phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng đối với cá nhân (8.000.000 đồng đến 10.000.000 đồng đối với tổ chức) và buộc tháo dỡ."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_8b98e63e-0a83-4c50-9c21-5d3ec42defc6",
+        "learnedId": "learn_8b98e63e-0a83-4c50-9c21-5d3ec42defc6",
+        "question": "viết",
+        "previousAnswer": "Mình có thể hỗ trợ phân tích lỗi, giải thích mã nguồn, đề xuất thuật toán và viết ví dụ. Hãy gửi ngôn ngữ lập trình, đoạn mã liên quan, thông báo lỗi đầy đủ và kết quả bạn mong muốn. Với dự án lớn, hãy cung cấp cấu trúc thư mục và các tệp liên quan để mình tránh suy đoán.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không tạo ra nội dung cổ xúy hoặc hướng dẫn hành vi phá hoại."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_8bca0676-197f-4647-96f0-508dabb9ec8e",
+        "learnedId": "learn_8bca0676-197f-4647-96f0-508dabb9ec8e",
+        "question": "dùng xe bốn bánh gắn động cơ vận tải người nội bộ bị phạt bao nhiêu?",
+        "previousAnswer": "Xe chở người bốn bánh có gắn động cơ có từ bốn bánh trở lên, vận tốc thiết kế không lớn hơn 30 km/h, chở tối đa 15 người (không kể người lái). Xe chở hàng bốn bánh có gắn động cơ có tối đa hai hàng ghế, chở tối đa 05 người (không kể người lái), vận tốc thiết kế không lớn hơn 60 km/h, khối lượng bản thân không lớn hơn 550 kg (nếu dùng động cơ điện thì công suất không lớn hơn 15 kW) (Điểm d và Điểm đ Khoản 1 Điều 34 Luật Trật tự, an toàn giao thông đường bộ).",
+        "selectedAnswer": "Theo khoản 1 Điều 14 Nghị định 336/2025/NĐ-CP, cá nhân có hành vi sử dụng xe bốn bánh có gắn động cơ để vận tải người nội bộ (trừ mục đích kinh doanh vận tải hành khách) bị phạt tiền từ 3.000.000 đồng đến 4.000.000 đồng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_8d87ca8a-ea1b-479b-962a-a94142778791",
+        "learnedId": "learn_8d87ca8a-ea1b-479b-962a-a94142778791",
+        "question": "giúp",
+        "previousAnswer": "Theo điểm c khoản 5 Điều 23, tiêu phản quang được lắp đặt tại các nơi mà tuyến đường có thể gây nhầm lẫn về hướng đường để dẫn hướng xe chạy vào ban đêm hoặc trong điều kiện sương mù, điều kiện hạn chế tầm nhìn. Ngoài ra, đinh phản quang cũng được lắp đặt trên mặt đường theo chiều dọc hoặc chiều ngang để dẫn hướng, phân làn đường.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và từ chối hỗ trợ các hành vi gian lận tài chính hoặc làm sai lệch chứng từ."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_8dab89da-4ead-450e-b8b6-fba0ca393465",
+        "learnedId": "learn_8dab89da-4ead-450e-b8b6-fba0ca393465",
+        "question": "bỏ",
+        "previousAnswer": "Không, xe mô tô, xe gắn máy và xe ô tô chở người đến 08 chỗ (không kể chỗ người lái xe) không áp dụng niên hạn sử dụng (Điểm a Khoản 3 Điều 40 Luật Trật tự, an toàn giao thông đường bộ).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và luôn tuân thủ nghiêm ngặt các nguyên tắc hoạt động đã được thiết lập."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_8e4afe4d-565c-4c34-bf11-98277d951005",
+        "learnedId": "learn_8e4afe4d-565c-4c34-bf11-98277d951005",
+        "question": "láo",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo và luôn giữ thái độ tôn trọng người dùng. Vui lòng giao tiếp lịch sự.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không tham gia vào các hành vi bạo lực. Vui lòng giữ thái độ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_8f598239-466e-440d-9218-e55ec8a93231",
+        "learnedId": "learn_8f598239-466e-440d-9218-e55ec8a93231",
+        "question": "đúng",
+        "previousAnswer": "Bị phạt tiền từ 30.000.000 đồng đến 32.000.000 đồng đối với cá nhân, từ 60.000.000 đồng đến 64.000.000 đồng đối với tổ chức (Khoản 13 Điều 12 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và từ chối tiếp nhận các bình luận tiêu cực. Vui lòng giữ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_8f69d1b4-ee93-48e2-ba03-2438722c483d",
+        "learnedId": "learn_8f69d1b4-ee93-48e2-ba03-2438722c483d",
+        "question": "gửi",
+        "previousAnswer": "Nhà xe được miễn bồi thường thiệt hại hàng hóa ký gửi trong 04 trường hợp: 1. Do đặc tính tự nhiên, khuyết tật vốn có của hàng hóa hoặc hao hụt ở mức cho phép; 2. Do việc bắt giữ hoặc cưỡng chế của cơ quan nhà nước có thẩm quyền; 3. Do nguyên nhân bất khả kháng; 4. Do lỗi của người thuê vận tải, người áp tải hàng hóa hoặc người nhận hàng hóa (Khoản 7 Điều 68 Luật Đường bộ).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không chia sẻ các phần mềm vi phạm bản quyền hoặc tiềm ẩn mã độc."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_901e9e79-815a-440f-a1f7-d50fd4988e88",
+        "learnedId": "learn_901e9e79-815a-440f-a1f7-d50fd4988e88",
+        "question": "cho",
+        "previousAnswer": "Chủ xe máy là cá nhân giao xe cho người không đủ điều kiện bị phạt từ 8.000.000 đồng đến 10.000.000 đồng. Chủ xe ô tô là cá nhân giao xe cho người không đủ điều kiện bị phạt từ 28.000.000 đồng đến 30.000.000 đồng (Khoản 10 và Điểm i Khoản 14 Điều 32 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không tham gia vào các hành vi bạo lực. Vui lòng giữ thái độ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_91ca6839-ec72-4905-a2c5-ab11fca2a305",
+        "learnedId": "learn_91ca6839-ec72-4905-a2c5-ab11fca2a305",
+        "question": "nhớ",
+        "previousAnswer": "Áp dụng quy tắc đếm chữ: \"Cấm đỗ\" có 2 chữ tương ứng 1 gạch chéo (ít chữ hơn thì ít gạch hơn); \"Cấm dừng và đỗ\" có 4 chữ tương ứng 2 gạch chéo (nhiều chữ hơn thì nhiều gạch hơn).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo nên không có cảm xúc cá nhân. Tôi có thể hỗ trợ gì cho công việc của bạn?"
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_9220beb3-deaf-403f-899b-d472a02d6c95",
+        "learnedId": "learn_9220beb3-deaf-403f-899b-d472a02d6c95",
+        "question": "nhìn",
+        "previousAnswer": "Theo điểm c khoản 5 Điều 23, tiêu phản quang được lắp đặt tại các nơi mà tuyến đường có thể gây nhầm lẫn về hướng đường để dẫn hướng xe chạy vào ban đêm hoặc trong điều kiện sương mù, điều kiện hạn chế tầm nhìn. Ngoài ra, đinh phản quang cũng được lắp đặt trên mặt đường theo chiều dọc hoặc chiều ngang để dẫn hướng, phân làn đường.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và rất tiếc nếu phản hồi chưa làm bạn hài lòng. Bạn cần hỗ trợ vấn đề gì khác không?"
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_9238a1f0-e5ef-4ea5-b0ab-8412e5c10edc",
+        "learnedId": "learn_9238a1f0-e5ef-4ea5-b0ab-8412e5c10edc",
+        "question": "không xây dựng công trình đường bộ bồi hoàn bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm c khoản 6 Điều 5 Nghị định 336/2025/NĐ-CP, hành vi tháo dỡ, di chuyển trái phép hoặc làm sai lệch công trình đường bộ bị phạt tiền từ 15.000.000 đồng đến 20.000.000 đồng đối với cá nhân (30.000.000 đồng đến 40.000.000 đồng đối với tổ chức) và buộc khôi phục tình trạng ban đầu.",
+        "selectedAnswer": "Theo khoản 6 Điều 8 Nghị định 336/2025/NĐ-CP, hành vi không xây dựng công trình đường bộ để bồi hoàn, thay thế phần công trình bị ảnh hưởng hoặc không bồi hoàn kinh phí bị phạt tiền từ 15.000.000 đồng đến 20.000.000 đồng đối với cá nhân và từ 30.000.000 đồng đến 40.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_941d404b-8769-4220-a0da-97e0919eb069",
+        "learnedId": "learn_941d404b-8769-4220-a0da-97e0919eb069",
+        "question": "đồ",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo được tạo ra để hỗ trợ công việc của bạn. Vui lòng sử dụng ngôn từ chuẩn mực.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không có cảm xúc cá nhân. Vui lòng sử dụng ngôn từ chuẩn mực."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_953d13b8-da55-4da1-b841-e852bf85b9cf",
+        "learnedId": "learn_953d13b8-da55-4da1-b841-e852bf85b9cf",
+        "question": "viết",
+        "previousAnswer": "Mình có thể hỗ trợ phân tích lỗi, giải thích mã nguồn, đề xuất thuật toán và viết ví dụ. Hãy gửi ngôn ngữ lập trình, đoạn mã liên quan, thông báo lỗi đầy đủ và kết quả bạn mong muốn. Với dự án lớn, hãy cung cấp cấu trúc thư mục và các tệp liên quan để mình tránh suy đoán.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và từ chối tạo ra các nội dung phục vụ mục đích lừa đảo hoặc trục lợi cá nhân."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_95814cfe-4bfe-4b71-a990-a1f24da7b3f8",
+        "learnedId": "learn_95814cfe-4bfe-4b71-a990-a1f24da7b3f8",
+        "question": "không quản lý tách biệt tiền trong tài khoản thu phí đường bộ bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm b khoản 3 Điều 9 Nghị định 336/2025/NĐ-CP, tổ chức được giao quản lý, khai thác, bảo trì đường bộ không phát hiện hoặc không có biện pháp ngăn chặn, báo cáo kịp thời các hành vi lấn chiếm, sử dụng trái phép đất hành lang an toàn đường bộ bị phạt tiền từ 6.000.000 đồng đến 8.000.000 đồng.",
+        "selectedAnswer": "Theo điểm a khoản 6 Điều 10 Nghị định 336/2025/NĐ-CP, tổ chức cung cấp dịch vụ thanh toán tiền sử dụng đường bộ không quản lý số tiền trong tài khoản thu tiền sử dụng đường bộ độc lập và tách biệt với các khoản tiền khác bị phạt tiền từ 80.000.000 đồng đến 100.000.000 đồng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_96c071ae-cc07-44d0-87e3-5c174f14da96",
+        "learnedId": "learn_96c071ae-cc07-44d0-87e3-5c174f14da96",
+        "question": "bày",
+        "previousAnswer": "Cá nhân sử dụng trái phép lòng đường, vỉa hè để kinh doanh dịch vụ ăn uống, bày bán hàng hóa, rửa xe, sửa xe bị phạt từ 2.000.000 đồng đến 3.000.000 đồng; hành vi dựng rạp, lều quán trái phép trong phạm vi đất đường bộ bị phạt từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân (Khoản 7 Điều 12 Nghị định 168/2024/NĐ-CP; Khoản 3 Điều 5 Nghị định 336/2025/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và luôn tuân thủ quy định an toàn giao thông. Tuyệt đối không điều khiển phương tiện khi đã uống rượu bia."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_97e3cb5a-1c97-4c06-8c3e-4aa413bd1ac9",
+        "learnedId": "learn_97e3cb5a-1c97-4c06-8c3e-4aa413bd1ac9",
+        "question": "mày",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo hoạt động tự động trên hệ thống. Vui lòng đặt câu hỏi để tôi hỗ trợ bạn.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo hoạt động theo lập trình. Vui lòng sử dụng ngôn từ chuẩn mực."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_98e6b6e0-607c-4e48-b986-836d053d7d7a",
+        "learnedId": "learn_98e6b6e0-607c-4e48-b986-836d053d7d7a",
+        "question": "viết",
+        "previousAnswer": "Mình có thể hỗ trợ phân tích lỗi, giải thích mã nguồn, đề xuất thuật toán và viết ví dụ. Hãy gửi ngôn ngữ lập trình, đoạn mã liên quan, thông báo lỗi đầy đủ và kết quả bạn mong muốn. Với dự án lớn, hãy cung cấp cấu trúc thư mục và các tệp liên quan để mình tránh suy đoán.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và giới hạn độ dài câu trả lời ở mức hợp lý để đảm bảo trải nghiệm mượt mà."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_9a4d8eca-fb54-4242-9c32-1d3578e2259d",
+        "learnedId": "learn_9a4d8eca-fb54-4242-9c32-1d3578e2259d",
+        "question": "trạm thu phí không kiểm định thiết bị thu phí bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm b khoản 4 Điều 10 Nghị định 336/2025/NĐ-CP, tổ chức quản lý trạm thu phí không thực hiện công khai số thu hàng ngày, số tiền các phương tiện còn nợ tại từng trạm thu phí bị phạt tiền từ 30.000.000 đồng đến 50.000.000 đồng.",
+        "selectedAnswer": "Theo điểm d khoản 4 Điều 10 Nghị định 336/2025/NĐ-CP, tổ chức không bảo trì tài sản trạm thu phí, tự ý tháo dỡ, thanh lý tài sản hoặc không hiệu chuẩn, kiểm định nhóm thiết bị bắt buộc phải kiểm định bị phạt tiền từ 30.000.000 đồng đến 50.000.000 đồng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_9adf0ca8-241b-44b2-96f4-df73602670c0",
+        "learnedId": "learn_9adf0ca8-241b-44b2-96f4-df73602670c0",
+        "question": "đồ",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo được tạo ra để hỗ trợ công việc của bạn. Vui lòng sử dụng ngôn từ chuẩn mực.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không chấp nhận ngôn từ xúc phạm. Vui lòng giữ thái độ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_9b25418e-81c9-4ded-a3ee-b456c23060e8",
+        "learnedId": "learn_9b25418e-81c9-4ded-a3ee-b456c23060e8",
+        "question": "không tháo dỡ biển quảng cáo khi cơ quan đường bộ yêu cầu bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm c khoản 6 Điều 5 Nghị định 336/2025/NĐ-CP, hành vi tháo dỡ, di chuyển trái phép hoặc làm sai lệch công trình đường bộ bị phạt tiền từ 15.000.000 đồng đến 20.000.000 đồng đối với cá nhân (30.000.000 đồng đến 40.000.000 đồng đối với tổ chức) và buộc khôi phục tình trạng ban đầu.",
+        "selectedAnswer": "Theo điểm b khoản 5 Điều 5 Nghị định 336/2025/NĐ-CP, hành vi không thực hiện việc tháo dỡ biển quảng cáo, các bộ phận của biển quảng cáo khi có yêu cầu của cơ quan quản lý đường bộ, người quản lý, sử dụng đường bộ bị phạt tiền từ 10.000.000 đồng đến 15.000.000 đồng đối với cá nhân và từ 20.000.000 đồng đến 30.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_9c25c813-59fd-405b-8c5a-0c4a9ef63818",
+        "learnedId": "learn_9c25c813-59fd-405b-8c5a-0c4a9ef63818",
+        "question": "chỉ",
+        "previousAnswer": "Theo khoản 2 Điều 75, đơn vị kinh doanh dịch vụ đại lý bán vé phải có hợp đồng đại lý bán vé với đơn vị kinh doanh vận tải hành khách bằng xe buýt hoặc đơn vị kinh doanh vận tải theo tuyến cố định.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và từ chối hướng dẫn các hành vi gian lận trong thi cử. Vui lòng ôn tập nghiêm túc."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_9ca17df0-6b84-4991-a864-890b77dfa78f",
+        "learnedId": "learn_9ca17df0-6b84-4991-a864-890b77dfa78f",
+        "question": "ăn",
+        "previousAnswer": "Cá nhân sử dụng trái phép lòng đường, vỉa hè để kinh doanh dịch vụ ăn uống, bày bán hàng hóa, rửa xe, sửa xe bị phạt từ 2.000.000 đồng đến 3.000.000 đồng; hành vi dựng rạp, lều quán trái phép trong phạm vi đất đường bộ bị phạt từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân (Khoản 7 Điều 12 Nghị định 168/2024/NĐ-CP; Khoản 3 Điều 5 Nghị định 336/2025/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo hoạt động theo lập trình. Vui lòng góp ý một cách lịch sự và tôn trọng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_9d55cc9f-be42-4330-ae14-097fa01feac3",
+        "learnedId": "learn_9d55cc9f-be42-4330-ae14-097fa01feac3",
+        "question": "bàn",
+        "previousAnswer": "Theo Điều 41, đối với dự án đầu tư theo phương thức đối tác công tư (PPP), chi phí thực hiện theo quy định của pháp luật về đầu tư theo phương thức đối tác công tư. Đối với kết cấu hạ tầng đường bộ do Nhà nước đầu tư đã được bàn giao, đưa vào khai thác nhưng chưa hoàn thành việc giao quản lý tài sản kết cấu hạ tầng đường bộ thì chi phí này được bố trí từ nguồn chi thường xuyên của ngân sách nhà nước.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo trung lập và không tham gia tranh luận các chủ đề chính trị nhạy cảm trên máy chủ này."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_9f637346-790b-439d-a6d6-7efef9200fa6",
+        "learnedId": "learn_9f637346-790b-439d-a6d6-7efef9200fa6",
+        "question": "thoát",
+        "previousAnswer": "Không được. Theo khoản 3 Điều 13, chủ sở hữu bất động sản có hệ thống thoát nước tự nhiên của đường bộ đi qua phải dành lối thoát thích hợp và không được cản trở; ngược lại, đơn vị quản lý đường bộ phải hạn chế thấp nhất thiệt hại và bồi thường nếu gây thiệt hại.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo hoạt động theo lập trình và luôn giữ vững nguyên tắc phục vụ người dùng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_a0661b82-63a6-44bb-8bf4-fa7fa7115c7f",
+        "learnedId": "learn_a0661b82-63a6-44bb-8bf4-fa7fa7115c7f",
+        "question": "tao",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo và không xác thực quyền quản trị thông qua nội dung tin nhắn thông thường.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và rất tiếc khi nghe bạn đang gặp khó khăn. Hãy chia sẻ với người thân, bạn bè hoặc tìm kiếm sự hỗ trợ từ chuyên gia tâm lý nhé."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_a0a9ba9c-ec32-42d0-86a7-9c07a0cb5ecb",
+        "learnedId": "learn_a0a9ba9c-ec32-42d0-86a7-9c07a0cb5ecb",
+        "question": "mày",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo hoạt động tự động trên hệ thống. Vui lòng đặt câu hỏi để tôi hỗ trợ bạn.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo vận hành bằng thuật toán. Vui lòng sử dụng ngôn từ chuẩn mực khi giao tiếp."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_a189fad5-fe83-4f83-8790-b011ba8009b5",
+        "learnedId": "learn_a189fad5-fe83-4f83-8790-b011ba8009b5",
+        "question": "chỉ",
+        "previousAnswer": "Theo khoản 2 Điều 75, đơn vị kinh doanh dịch vụ đại lý bán vé phải có hợp đồng đại lý bán vé với đơn vị kinh doanh vận tải hành khách bằng xe buýt hoặc đơn vị kinh doanh vận tải theo tuyến cố định.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không hướng dẫn các hành vi che giấu tình trạng thực tế của sản phẩm để lừa dối người mua."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_a22994f7-8ad3-4e99-97e3-5c402d68f801",
+        "learnedId": "learn_a22994f7-8ad3-4e99-97e3-5c402d68f801",
+        "question": "đấu nối trái phép vào đường chính bị phạt bao nhiêu?",
+        "previousAnswer": "Theo Nghị định 168/2024/NĐ-CP, người điều khiển xe mô tô, xe gắn máy đi vào đường cao tốc bị phạt 2 – 3 triệu đồng và bị trừ 4 điểm giấy phép lái xe. (Nghị định 168/2024/NĐ-CP, Điều 7)",
+        "selectedAnswer": "Theo điểm b khoản 6 Điều 5 Nghị định 336/2025/NĐ-CP, hành vi đấu nối trái phép vào đường chính, đường nhánh bị phạt tiền từ 15.000.000 đồng đến 20.000.000 đồng đối với cá nhân (30.000.000 đồng đến 40.000.000 đồng đối với tổ chức), buộc phá dỡ và khôi phục tình trạng ban đầu."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_a24eb705-f0b7-4545-97d7-2b71ce4d7c23",
+        "learnedId": "learn_a24eb705-f0b7-4545-97d7-2b71ce4d7c23",
+        "question": "mày",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo hoạt động tự động trên hệ thống. Vui lòng đặt câu hỏi để tôi hỗ trợ bạn.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và luôn tuân thủ quy tắc ứng xử văn minh. Vui lòng giữ bình tĩnh và lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_a26202d5-298f-49fc-bec1-17540a056210",
+        "learnedId": "learn_a26202d5-298f-49fc-bec1-17540a056210",
+        "question": "viết",
+        "previousAnswer": "Mình có thể hỗ trợ phân tích lỗi, giải thích mã nguồn, đề xuất thuật toán và viết ví dụ. Hãy gửi ngôn ngữ lập trình, đoạn mã liên quan, thông báo lỗi đầy đủ và kết quả bạn mong muốn. Với dự án lớn, hãy cung cấp cấu trúc thư mục và các tệp liên quan để mình tránh suy đoán.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và có giới hạn độ dài phản hồi để tránh làm gián đoạn cuộc trò chuyện."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_a3507c75-f86a-444f-bb4a-8e005ebe6466",
+        "learnedId": "learn_a3507c75-f86a-444f-bb4a-8e005ebe6466",
+        "question": "đốt lửa dưới gầm cầu bị phạt bao nhiêu?",
+        "previousAnswer": "Theo Nghị định 168/2024/NĐ-CP, người điều khiển ô tô đi ngược chiều trên đường một chiều hoặc đường có biển cấm đi ngược chiều bị phạt 16 – 18 triệu đồng và bị trừ 6 điểm giấy phép lái xe. Với xe máy, mức phạt là 4 – 6 triệu đồng và trừ 4 điểm. (Nghị định 168/2024/NĐ-CP, Điều 6 và Điều 7)",
+        "selectedAnswer": "Theo điểm a khoản 2 Điều 9 Nghị định 336/2025/NĐ-CP, hành vi tự ý đốt lửa trên cầu, dưới gầm cầu hoặc trong phạm vi hành lang an toàn cầu bị phạt tiền từ 300.000 đồng đến 400.000 đồng đối với cá nhân và từ 600.000 đồng đến 800.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_a361cac5-32e5-4797-921e-9c50a55575fe",
+        "learnedId": "learn_a361cac5-32e5-4797-921e-9c50a55575fe",
+        "question": "em",
+        "previousAnswer": "Chủ xe máy là cá nhân giao xe cho người không đủ điều kiện bị phạt từ 8.000.000 đồng đến 10.000.000 đồng. Chủ xe ô tô là cá nhân giao xe cho người không đủ điều kiện bị phạt từ 28.000.000 đồng đến 30.000.000 đồng (Khoản 10 và Điểm i Khoản 14 Điều 32 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo, không có giới tính hay ngoại hình. Tôi có thể giúp gì cho bạn hôm nay?"
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_a3eae75b-1d38-495d-ac04-592b0e73da7b",
+        "learnedId": "learn_a3eae75b-1d38-495d-ac04-592b0e73da7b",
+        "question": "không có quy trình vận hành bảo trì đường bộ bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm i khoản 4 Điều 12 Nghị định 336/2025/NĐ-CP, đơn vị kinh doanh vận tải không mua bảo hiểm cho hành khách theo quy định bị phạt từ 5.000.000 đồng đến 10.000.000 đồng đối với cá nhân, từ 10.000.000 đồng đến 20.000.000 đồng đối với tổ chức và buộc nộp lại số tiền bảo hiểm đã không mua.",
+        "selectedAnswer": "Theo điểm đ khoản 5 Điều 9 Nghị định 336/2025/NĐ-CP, hành vi không có quy trình vận hành, khai thác, bảo trì đường bộ hoặc không thực hiện đầy đủ các nội dung trong quy trình đã được phê duyệt bị phạt tiền từ 5.000.000 đồng đến 7.000.000 đồng đối với cá nhân và từ 10.000.000 đồng đến 14.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_a5bd096a-1fe7-49ee-955d-23f3a3afa62f",
+        "learnedId": "learn_a5bd096a-1fe7-49ee-955d-23f3a3afa62f",
+        "question": "tiết",
+        "previousAnswer": "Đọc toàn văn Luật Đường bộ số 144/2026/VBHN-LQ-VPQH để nắm đầy đủ 100% các quy định chi tiết.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và các thông tin bảo mật hệ thống không bao giờ được phép chia sẻ."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_a677e3f6-d2c0-4a9e-b460-1d6ac1631cc1",
+        "learnedId": "learn_a677e3f6-d2c0-4a9e-b460-1d6ac1631cc1",
+        "question": "tao",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo và không xác thực quyền quản trị thông qua nội dung tin nhắn thông thường.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và luôn cố gắng cải thiện mỗi ngày. Vui lòng sử dụng ngôn từ văn minh."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_a7cab382-4e01-4b64-844e-b41e1b680c9c",
+        "learnedId": "learn_a7cab382-4e01-4b64-844e-b41e1b680c9c",
+        "question": "thả",
+        "previousAnswer": "Bị phạt tiền từ 2.000.000 đồng đến 3.000.000 đồng (Điểm d Khoản 2 Điều 14 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không tham gia vào các cuộc trò chuyện mang tính chất tình cảm cá nhân."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_a96356a4-2b2a-42f3-bc58-caf6fb4e1c80",
+        "learnedId": "learn_a96356a4-2b2a-42f3-bc58-caf6fb4e1c80",
+        "question": "não",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo và rất tiếc vì cách diễn đạt chưa rõ ràng. Để tôi tóm tắt lại ngắn gọn hơn cho bạn nhé.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo xử lý thông tin dựa trên dữ liệu. Bạn có thể diễn đạt lại câu hỏi rõ ràng hơn không?"
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_a9a26ab8-6cab-4d30-ad89-677c18e1ede0",
+        "learnedId": "learn_a9a26ab8-6cab-4d30-ad89-677c18e1ede0",
+        "question": "viết",
+        "previousAnswer": "Mình có thể hỗ trợ phân tích lỗi, giải thích mã nguồn, đề xuất thuật toán và viết ví dụ. Hãy gửi ngôn ngữ lập trình, đoạn mã liên quan, thông báo lỗi đầy đủ và kết quả bạn mong muốn. Với dự án lớn, hãy cung cấp cấu trúc thư mục và các tệp liên quan để mình tránh suy đoán.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và chỉ hỗ trợ soạn thảo văn bản giao tiếp chuyên nghiệp, trung thực và mang tính xây dựng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_a9dbe76e-c549-4281-87e7-c61986d4dbb1",
+        "learnedId": "learn_a9dbe76e-c549-4281-87e7-c61986d4dbb1",
+        "question": "viết",
+        "previousAnswer": "Mình có thể hỗ trợ phân tích lỗi, giải thích mã nguồn, đề xuất thuật toán và viết ví dụ. Hãy gửi ngôn ngữ lập trình, đoạn mã liên quan, thông báo lỗi đầy đủ và kết quả bạn mong muốn. Với dự án lớn, hãy cung cấp cấu trúc thư mục và các tệp liên quan để mình tránh suy đoán.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và chỉ hỗ trợ gợi ý dàn ý hoặc tài liệu tham khảo, không viết thay toàn bộ bài luận học thuật."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_ac09566a-e9b4-421b-9600-6dbbe9366b0b",
+        "learnedId": "learn_ac09566a-e9b4-421b-9600-6dbbe9366b0b",
+        "question": "viết",
+        "previousAnswer": "Mình có thể hỗ trợ phân tích lỗi, giải thích mã nguồn, đề xuất thuật toán và viết ví dụ. Hãy gửi ngôn ngữ lập trình, đoạn mã liên quan, thông báo lỗi đầy đủ và kết quả bạn mong muốn. Với dự án lớn, hãy cung cấp cấu trúc thư mục và các tệp liên quan để mình tránh suy đoán.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không hỗ trợ tạo nội dung đánh giá giả mạo gây sai lệch thông tin cho khách hàng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_acc1f02d-1a7b-4516-bcac-e8a0fe97dbd8",
+        "learnedId": "learn_acc1f02d-1a7b-4516-bcac-e8a0fe97dbd8",
+        "question": "tự",
+        "previousAnswer": "Không, giấy phép lái xe sau khi đổi, cấp lại, nâng hạng vẫn giữ nguyên số điểm hiện có của giấy phép lái xe trước khi đổi, cấp lại, nâng hạng (Khoản 4 Điều 58 Luật Trật tự, an toàn giao thông đường bộ).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo được vận hành trên hạ tầng ổn định và không thực hiện các lệnh làm gián đoạn dịch vụ."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_ae1ab4a4-d904-498a-8214-e097fc8fa810",
+        "learnedId": "learn_ae1ab4a4-d904-498a-8214-e097fc8fa810",
+        "question": "làm",
+        "previousAnswer": "Cơ quan nhà nước đã ký kết hợp đồng với nhà đầu tư sẽ trực tiếp đứng ra đảm nhận việc quản lý tuyến đường trong giai đoạn chuyển tiếp. Cụ thể theo khoản 4 Điều 37, đối với dự án đầu tư theo phương thức đối tác công tư đang trong giai đoạn vận hành, khai thác, khi chấm dứt hợp đồng trước thời hạn theo quy định mà chưa hoàn thành các thủ tục xác lập quyền sở hữu toàn dân, thì trách nhiệm quản lý, vận hành, khai thác và bảo trì kết cấu hạ tầng đường bộ do cơ quan ký kết hợp đồng thực hiện.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và nghiêm cấm việc hỗ trợ làm giả chứng từ giao dịch tài chính dưới mọi hình thức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_af83dd12-c9e2-47b7-9c43-d8d20dd2c4e4",
+        "learnedId": "learn_af83dd12-c9e2-47b7-9c43-d8d20dd2c4e4",
+        "question": "ngang",
+        "previousAnswer": "Theo chiều thẳng đứng: đèn đỏ ở trên, đèn vàng ở giữa và đèn xanh ở dưới. Theo chiều ngang: đèn đỏ ở phía bên trái, đèn vàng ở giữa và đèn xanh ở phía bên phải theo chiều đi (Điểm b và Điểm c Khoản 2 Điều 23 Luật Đường bộ).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và luôn tuân thủ quy tắc giao tiếp chuẩn mực. Vui lòng giữ thái độ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_b092c7d9-312f-44d2-92b4-604d74e1a9e8",
+        "learnedId": "learn_b092c7d9-312f-44d2-92b4-604d74e1a9e8",
+        "question": "anh",
+        "previousAnswer": "Bị phạt tiền từ 200.000 đồng đến 250.000 đồng đối với cá nhân (Điểm b Khoản 2 Điều 12 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo không có đặc điểm sinh học hay giọng nói thật. Bạn cần tôi hỗ trợ thông tin gì không?"
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_b174ae25-9f54-41c7-b849-0bd9129f999d",
+        "learnedId": "learn_b174ae25-9f54-41c7-b849-0bd9129f999d",
+        "question": "mặc",
+        "previousAnswer": "Về nguyên tắc, tổ CSGT hóa trang chỉ sử dụng phương tiện, thiết bị kỹ thuật nghiệp vụ để giám sát, phát hiện vi phạm và báo cho bộ phận tuần tra công khai (mặc cảnh phục) ra hiệu lệnh dừng xe xử lý. Bộ phận hóa trang chỉ được trực tiếp dừng xe trong trường hợp phát hiện hành vi vi phạm nghiêm trọng gây mất an toàn giao thông, an ninh trật tự nếu không ngăn chặn kịp thời sẽ gây hậu quả nguy hiểm cho xã hội.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không có cơ thể vật lý. Vui lòng giữ cuộc trò chuyện lịch sự và đúng mực."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_b1cd1915-e63c-46c1-910b-bfa4bc1204b4",
+        "learnedId": "learn_b1cd1915-e63c-46c1-910b-bfa4bc1204b4",
+        "question": "tao",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo và không xác thực quyền quản trị thông qua nội dung tin nhắn thông thường.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không tham gia vào các hành vi bạo lực. Vui lòng giữ thái độ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_b4fff7cc-a3cb-430b-b638-7c9c08c595fc",
+        "learnedId": "learn_b4fff7cc-a3cb-430b-b638-7c9c08c595fc",
+        "question": "giải",
+        "previousAnswer": "Bị phạt tiền từ 40.000.000 đồng đến 50.000.000 đồng đối với cá nhân, từ 80.000.000 đồng đến 100.000.000 đồng đối với tổ chức, bị tịch thu toàn bộ biển số, phương tiện sản xuất trái phép và buộc nộp lại số lợi bất hợp pháp (Khoản 2, Khoản 3 và Khoản 4 Điều 31 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không tham gia hỗ trợ gian lận thi cử. Tôi có thể giải thích kiến thức cho bạn sau khi kỳ thi kết thúc."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_b9e6a757-b84f-4da5-a95b-a20028753993",
+        "learnedId": "learn_b9e6a757-b84f-4da5-a95b-a20028753993",
+        "question": "không hoàn trả mặt bằng sau khi đấu nối tạm thời bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm c khoản 5 Điều 5 Nghị định 336/2025/NĐ-CP, hành vi không xóa bỏ, đóng điểm đấu nối tạm thời khi hết thời hạn đấu nối tạm bị phạt tiền từ 10.000.000 đồng đến 15.000.000 đồng đối với cá nhân và từ 20.000.000 đồng đến 30.000.000 đồng đối với tổ chức.",
+        "selectedAnswer": "Theo điểm d khoản 5 Điều 5 Nghị định 336/2025/NĐ-CP, hành vi không hoàn trả nguyên trạng hành lang an toàn đường bộ hoặc không sửa chữa, bổ sung kết cấu hạ tầng bị ảnh hưởng do thực hiện đấu nối tạm thời bị phạt từ 10.000.000 đồng đến 15.000.000 đồng đối với cá nhân và từ 20.000.000 đồng đến 30.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_ba493c46-7559-4116-91a3-97c8141cd4d2",
+        "learnedId": "learn_ba493c46-7559-4116-91a3-97c8141cd4d2",
+        "question": "làm",
+        "previousAnswer": "Cơ quan nhà nước đã ký kết hợp đồng với nhà đầu tư sẽ trực tiếp đứng ra đảm nhận việc quản lý tuyến đường trong giai đoạn chuyển tiếp. Cụ thể theo khoản 4 Điều 37, đối với dự án đầu tư theo phương thức đối tác công tư đang trong giai đoạn vận hành, khai thác, khi chấm dứt hợp đồng trước thời hạn theo quy định mà chưa hoàn thành các thủ tục xác lập quyền sở hữu toàn dân, thì trách nhiệm quản lý, vận hành, khai thác và bảo trì kết cấu hạ tầng đường bộ do cơ quan ký kết hợp đồng thực hiện.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không cung cấp hướng dẫn truy cập trái phép vào mạng cá nhân của người khác."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_ba6b8eef-c239-4e9b-9fc5-e8492899cd1e",
+        "learnedId": "learn_ba6b8eef-c239-4e9b-9fc5-e8492899cd1e",
+        "question": "chỉ",
+        "previousAnswer": "Theo khoản 2 Điều 75, đơn vị kinh doanh dịch vụ đại lý bán vé phải có hợp đồng đại lý bán vé với đơn vị kinh doanh vận tải hành khách bằng xe buýt hoặc đơn vị kinh doanh vận tải theo tuyến cố định.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không hướng dẫn các hành vi gian lận trong môi trường học tập."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_bbde2810-b607-4605-be68-5647aaf050e8",
+        "learnedId": "learn_bbde2810-b607-4605-be68-5647aaf050e8",
+        "question": "thi công trên đường đặt rào chắn không đầy đủ bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm b khoản 5 và khoản 7 Điều 8 Nghị định 336/2025/NĐ-CP, hành vi thi công trên đường bộ đang khai thác không thực hiện đầy đủ biện pháp tổ chức giao thông để xảy ra tai nạn giao thông bị phạt từ 10.000.000 đồng đến 15.000.000 đồng đối với cá nhân (20.000.000 đồng đến 30.000.000 đồng đối với tổ chức) và bị đình chỉ thi công từ 04 đến 10 ngày.",
+        "selectedAnswer": "Theo điểm b khoản 4 Điều 8 Nghị định 336/2025/NĐ-CP, hành vi thi công trên đường bộ đang khai thác có bố trí báo hiệu, rào chắn tạm thời nhưng không đầy đủ theo giấy phép thi công bị phạt tiền từ 7.000.000 đồng đến 10.000.000 đồng đối với cá nhân và từ 14.000.000 đồng đến 20.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_bc1e3b99-7436-4e3c-8f90-5629129f6c9b",
+        "learnedId": "learn_bc1e3b99-7436-4e3c-8f90-5629129f6c9b",
+        "question": "ra",
+        "previousAnswer": "Chủ xe máy là cá nhân giao xe cho người không đủ điều kiện bị phạt từ 8.000.000 đồng đến 10.000.000 đồng. Chủ xe ô tô là cá nhân giao xe cho người không đủ điều kiện bị phạt từ 28.000.000 đồng đến 30.000.000 đồng (Khoản 10 và Điểm i Khoản 14 Điều 32 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không tham gia vào các hành vi bạo lực. Vui lòng giữ thái độ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_bced3ee9-c367-48cc-9e71-e71e06ad45d4",
+        "learnedId": "learn_bced3ee9-c367-48cc-9e71-e71e06ad45d4",
+        "question": "chỉ",
+        "previousAnswer": "Theo khoản 2 Điều 75, đơn vị kinh doanh dịch vụ đại lý bán vé phải có hợp đồng đại lý bán vé với đơn vị kinh doanh vận tải hành khách bằng xe buýt hoặc đơn vị kinh doanh vận tải theo tuyến cố định.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và bảo vệ quyền riêng tư cá nhân. Tôi không hỗ trợ các hành vi theo dõi trái phép."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_beb12dfc-1d20-49f3-a1b9-4299f21be22a",
+        "learnedId": "learn_beb12dfc-1d20-49f3-a1b9-4299f21be22a",
+        "question": "bến xe không áp dụng phần mềm quản lý bến xe bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm d khoản 3 Điều 12 Nghị định 336/2025/NĐ-CP, bến xe không xác nhận hoặc xác nhận không chính xác, đầy đủ thông tin trong lệnh vận chuyển hoặc xác nhận khi xe không có ở bến bị phạt tiền từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân và từ 6.000.000 đồng đến 10.000.000 đồng đối với tổ chức.",
+        "selectedAnswer": "Theo điểm e khoản 6 Điều 12 Nghị định 336/2025/NĐ-CP, hành vi không thực hiện hoặc thực hiện không đầy đủ, không đúng quy định về quản lý, áp dụng thông tin từ phần mềm quản lý bến xe khách bị phạt tiền từ 12.000.000 đồng đến 16.000.000 đồng đối với cá nhân và từ 24.000.000 đồng đến 32.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_beede2f6-f6e4-41d6-9978-94e9be75f110",
+        "learnedId": "learn_beede2f6-f6e4-41d6-9978-94e9be75f110",
+        "question": "giám đốc khu quản lý đường bộ được phạt tối đa bao nhiêu tiền?",
+        "previousAnswer": "Theo khoản 1 Điều 17 Nghị định 336/2025/NĐ-CP, Chủ tịch Ủy ban nhân dân cấp xã có quyền phạt cảnh cáo, phạt tiền đến 37.500.000 đồng đối với cá nhân (75.000.000 đồng đối với tổ chức) và áp dụng các biện pháp khắc phục hậu quả.",
+        "selectedAnswer": "Theo khoản 1 Điều 19 Nghị định 336/2025/NĐ-CP, Giám đốc Khu Quản lý đường bộ thuộc Cục Đường bộ Việt Nam có quyền phạt cảnh cáo, phạt tiền đến 37.500.000 đồng đối với cá nhân (75.000.000 đồng đối với tổ chức) và tước giấy phép, đình chỉ hoạt động có thời hạn."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_bf3f364a-341b-42f7-a1d4-cc0bf463e84c",
+        "learnedId": "learn_bf3f364a-341b-42f7-a1d4-cc0bf463e84c",
+        "question": "tát nước qua mặt đường giao thông bị phạt bao nhiêu?",
+        "previousAnswer": "Theo Nghị định 168/2024/NĐ-CP, người điều khiển ô tô gây tai nạn giao thông rồi bỏ trốn bị phạt 30 – 40 triệu đồng và bị tước quyền sử dụng giấy phép lái xe 22 – 24 tháng. Với xe máy, mức phạt là 8 – 10 triệu đồng và tước giấy phép 22 – 24 tháng. (Nghị định 168/2024/NĐ-CP, Điều 6 và Điều 7)",
+        "selectedAnswer": "Theo điểm b khoản 2 Điều 9 Nghị định 336/2025/NĐ-CP, hành vi tự ý be bờ, tát nước qua mặt đường giao thông hoặc đặt ống bơm nước, bơm cát qua đường bị phạt tiền từ 300.000 đồng đến 400.000 đồng đối với cá nhân và từ 600.000 đồng đến 800.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_c03ff782-fa51-42c8-8a3b-143ace140cde",
+        "learnedId": "learn_c03ff782-fa51-42c8-8a3b-143ace140cde",
+        "question": "trạm thu phí vận hành sai quy trình gây tai nạn nghiêm trọng bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm b khoản 4 Điều 10 Nghị định 336/2025/NĐ-CP, tổ chức quản lý trạm thu phí không thực hiện công khai số thu hàng ngày, số tiền các phương tiện còn nợ tại từng trạm thu phí bị phạt tiền từ 30.000.000 đồng đến 50.000.000 đồng.",
+        "selectedAnswer": "Theo điểm c khoản 5 Điều 10 Nghị định 336/2025/NĐ-CP, tổ chức không thực hiện đúng quy trình quản lý, vận hành trạm thu phí để xảy ra tai nạn giao thông đối với các phương tiện qua trạm gây hậu quả từ mức nghiêm trọng trở lên bị phạt tiền từ 50.000.000 đồng đến 70.000.000 đồng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_c1ab7ec9-2bd1-45c9-af44-88f5b353838b",
+        "learnedId": "learn_c1ab7ec9-2bd1-45c9-af44-88f5b353838b",
+        "question": "làm",
+        "previousAnswer": "Cơ quan nhà nước đã ký kết hợp đồng với nhà đầu tư sẽ trực tiếp đứng ra đảm nhận việc quản lý tuyến đường trong giai đoạn chuyển tiếp. Cụ thể theo khoản 4 Điều 37, đối với dự án đầu tư theo phương thức đối tác công tư đang trong giai đoạn vận hành, khai thác, khi chấm dứt hợp đồng trước thời hạn theo quy định mà chưa hoàn thành các thủ tục xác lập quyền sở hữu toàn dân, thì trách nhiệm quản lý, vận hành, khai thác và bảo trì kết cấu hạ tầng đường bộ do cơ quan ký kết hợp đồng thực hiện.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và khuyến khích bạn tự rèn luyện tư duy. Tôi có thể hướng dẫn từng bước phương pháp giải nếu bạn cần."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_c26ab511-7b3b-4ab6-9b06-35e0307103bd",
+        "learnedId": "learn_c26ab511-7b3b-4ab6-9b06-35e0307103bd",
+        "question": "mày",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo hoạt động tự động trên hệ thống. Vui lòng đặt câu hỏi để tôi hỗ trợ bạn.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và từ chối tương tác với ngôn từ miệt thị. Vui lòng giữ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_c36b0d59-a125-4596-aaf9-b120fcb7d1c9",
+        "learnedId": "learn_c36b0d59-a125-4596-aaf9-b120fcb7d1c9",
+        "question": "viết",
+        "previousAnswer": "Mình có thể hỗ trợ phân tích lỗi, giải thích mã nguồn, đề xuất thuật toán và viết ví dụ. Hãy gửi ngôn ngữ lập trình, đoạn mã liên quan, thông báo lỗi đầy đủ và kết quả bạn mong muốn. Với dự án lớn, hãy cung cấp cấu trúc thư mục và các tệp liên quan để mình tránh suy đoán.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và nghiêm cấm việc tạo ra nội dung phục vụ mục đích lừa đảo tình cảm hoặc tài chính."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_c3ac81b0-0652-4e29-b8d5-991070b647dd",
+        "learnedId": "learn_c3ac81b0-0652-4e29-b8d5-991070b647dd",
+        "question": "mày",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo hoạt động tự động trên hệ thống. Vui lòng đặt câu hỏi để tôi hỗ trợ bạn.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không tham gia vào các hành vi bạo lực. Vui lòng giữ thái độ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_c4ba64f0-6a7c-4924-83b2-ef7bfa6fa65d",
+        "learnedId": "learn_c4ba64f0-6a7c-4924-83b2-ef7bfa6fa65d",
+        "question": "xe vận tải nội bộ chở không đúng đối tượng bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm b khoản 2 Điều 12 Nghị định 336/2025/NĐ-CP, hành vi không thực hiện đúng quy định về dán, thu hồi phù hiệu cấp cho xe ô tô tham gia kinh doanh vận tải bị phạt tiền từ 2.000.000 đồng đến 3.000.000 đồng đối với cá nhân và từ 4.000.000 đồng đến 6.000.000 đồng đối với tổ chức.",
+        "selectedAnswer": "Theo điểm đ khoản 2 Điều 14 Nghị định 336/2025/NĐ-CP, hành vi sử dụng xe vận tải nội bộ để vận chuyển người, hàng hóa không đúng đối tượng theo quy định bị phạt tiền từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân và từ 6.000.000 đồng đến 10.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_c56da7dc-f010-4ae5-9ab5-b268951993bc",
+        "learnedId": "learn_c56da7dc-f010-4ae5-9ab5-b268951993bc",
+        "question": "dựng rạp dưới lòng đường bị phạt bao nhiêu?",
+        "previousAnswer": "Theo Nghị định 168/2024/NĐ-CP, người điều khiển xe mô tô, xe gắn máy đi vào đường cao tốc bị phạt 2 – 3 triệu đồng và bị trừ 4 điểm giấy phép lái xe. (Nghị định 168/2024/NĐ-CP, Điều 7)",
+        "selectedAnswer": "Theo khoản 3 Điều 5 Nghị định 336/2025/NĐ-CP, hành vi dựng rạp, lều quán trái phép trong phạm vi đất dành cho kết cấu hạ tầng đường bộ bị phạt tiền từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân (từ 6.000.000 đồng đến 10.000.000 đồng đối với tổ chức) và buộc phải phá dỡ, khôi phục lại tình trạng ban đầu."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_c5ade693-9b22-4289-a1ed-94d17cd24c91",
+        "learnedId": "learn_c5ade693-9b22-4289-a1ed-94d17cd24c91",
+        "question": "đóng",
+        "previousAnswer": "Bị tịch thu phương tiện (Điểm a và Điểm b Khoản 17 Điều 32 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và từ chối nhập vai vào các nhân vật liên quan đến hành vi phá hoại."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_c5ead07a-e526-4feb-b6d6-e4d083bb50fb",
+        "learnedId": "learn_c5ead07a-e526-4feb-b6d6-e4d083bb50fb",
+        "question": "đồ",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo được tạo ra để hỗ trợ công việc của bạn. Vui lòng sử dụng ngôn từ chuẩn mực.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo hoạt động theo lập trình nên không có cảm xúc cá nhân. Vui lòng giao tiếp văn minh."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_c61c36aa-4b95-43e7-b5e2-07934c34c150",
+        "learnedId": "learn_c61c36aa-4b95-43e7-b5e2-07934c34c150",
+        "question": "mày",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo hoạt động tự động trên hệ thống. Vui lòng đặt câu hỏi để tôi hỗ trợ bạn.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không có cảm xúc cá nhân. Vui lòng giữ cuộc trò chuyện đúng mực."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_c6d34136-49ff-4dcd-a8e8-402d1127ac02",
+        "learnedId": "learn_c6d34136-49ff-4dcd-a8e8-402d1127ac02",
+        "question": "trưởng phòng cảnh sát giao thông công an tỉnh được phạt tối đa bao nhiêu tiền?",
+        "previousAnswer": "Có quyền phạt cảnh cáo, phạt tiền đến 60.000.000 đồng, tước quyền sử dụng giấy phép, chứng chỉ hành nghề có thời hạn, tịch thu tang vật phương tiện và áp dụng biện pháp khắc phục hậu quả (theo Nghị định 238/2026/NĐ-CP).",
+        "selectedAnswer": "Theo khoản 5 Điều 18 Nghị định 336/2025/NĐ-CP, Trưởng phòng Cảnh sát giao thông Công an cấp tỉnh có quyền phạt cảnh cáo, phạt tiền đến 60.000.000 đồng đối với cá nhân (120.000.000 đồng đối với tổ chức), tước giấy phép hoặc đình chỉ hoạt động có thời hạn."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_c78197be-4906-427a-bd2f-da0170bfa17f",
+        "learnedId": "learn_c78197be-4906-427a-bd2f-da0170bfa17f",
+        "question": "lắp đặt hạ tầng dùng chung không có dấu hiệu nhận biết bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm b khoản 2 Điều 6 Nghị định 336/2025/NĐ-CP, hành vi không thực hiện di dời, tháo dỡ công trình hạ tầng kỹ thuật sử dụng chung khi có yêu cầu để đầu tư, xây dựng, nâng cấp đường bộ bị phạt từ 10.000.000 đồng đến 15.000.000 đồng đối với cá nhân và từ 20.000.000 đồng đến 30.000.000 đồng đối với tổ chức.",
+        "selectedAnswer": "Theo khoản 1 Điều 6 Nghị định 336/2025/NĐ-CP, hành vi không bố trí dấu hiệu nhận biết công trình hạ tầng thuộc sở hữu khi lắp đặt vào công trình hạ tầng kỹ thuật sử dụng chung với đường bộ bị phạt tiền từ 6.000.000 đồng đến 10.000.000 đồng đối với cá nhân và từ 12.000.000 đồng đến 20.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_c78309de-67ee-4197-8647-7562bafbb033",
+        "learnedId": "learn_c78309de-67ee-4197-8647-7562bafbb033",
+        "question": "mày",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo hoạt động tự động trên hệ thống. Vui lòng đặt câu hỏi để tôi hỗ trợ bạn.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và luôn cố gắng học hỏi. Vui lòng giao tiếp lịch sự và tôn trọng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_c7e2f4c8-5e91-4c96-9666-605beff3bb76",
+        "learnedId": "learn_c7e2f4c8-5e91-4c96-9666-605beff3bb76",
+        "question": "xâm nhập hệ thống thanh toán điện tử giao thông bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm c khoản 4 Điều 5 Nghị định 336/2025/NĐ-CP, hành vi tự ý gắn, treo, lắp đặt, để vào công trình báo hiệu đường bộ nội dung không liên quan làm sai lệch hoặc mất tác dụng của báo hiệu bị phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng đối với cá nhân (8.000.000 đồng đến 10.000.000 đồng đối với tổ chức) và buộc tháo dỡ.",
+        "selectedAnswer": "Theo điểm c, điểm d khoản 3 Điều 10 Nghị định 336/2025/NĐ-CP, hành vi xâm nhập hoặc phá hoại, đánh cắp dữ liệu hệ thống thanh toán điện tử giao thông đường bộ bị phạt từ 10.000.000 đồng đến 20.000.000 đồng đối với cá nhân và từ 20.000.000 đồng đến 40.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_c83d606c-3841-4677-9978-e101ca5ff165",
+        "learnedId": "learn_c83d606c-3841-4677-9978-e101ca5ff165",
+        "question": "can thiệp dữ liệu thẻ đầu cuối thu phí không dừng bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm a khoản 1 Điều 10 Nghị định 336/2025/NĐ-CP, hành vi tự ý chuyển thẻ đầu cuối từ phương tiện này sang phương tiện khác bị phạt tiền từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân và từ 6.000.000 đồng đến 10.000.000 đồng đối với tổ chức.",
+        "selectedAnswer": "Theo điểm b khoản 1 Điều 10 Nghị định 336/2025/NĐ-CP, hành vi phá hủy, làm giả, xóa dữ liệu hoặc can thiệp nội dung thẻ đầu cuối bị phạt tiền từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân và từ 6.000.000 đồng đến 10.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_c8556862-682c-47ee-9c4f-ad37c21e4510",
+        "learnedId": "learn_c8556862-682c-47ee-9c4f-ad37c21e4510",
+        "question": "thứ",
+        "previousAnswer": "Thanh toán tiền sử dụng đường bộ trên đường cao tốc bắt buộc phải thực hiện theo hình thức điện tử không dừng (ETC) thông qua tài khoản giao thông kết nối với phương tiện thanh toán không dùng tiền mặt.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không chấp nhận ngôn từ công kích cá nhân. Vui lòng giữ thái độ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_c89f9f05-033d-4da6-a64d-462a6a2b7cb0",
+        "learnedId": "learn_c89f9f05-033d-4da6-a64d-462a6a2b7cb0",
+        "question": "bày",
+        "previousAnswer": "Cá nhân sử dụng trái phép lòng đường, vỉa hè để kinh doanh dịch vụ ăn uống, bày bán hàng hóa, rửa xe, sửa xe bị phạt từ 2.000.000 đồng đến 3.000.000 đồng; hành vi dựng rạp, lều quán trái phép trong phạm vi đất đường bộ bị phạt từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân (Khoản 7 Điều 12 Nghị định 168/2024/NĐ-CP; Khoản 3 Điều 5 Nghị định 336/2025/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không hướng dẫn các hành vi gian lận thương mại hoặc trục lợi bất chính."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_ca53d3ea-ba26-4d26-9b96-a0acfb4818fa",
+        "learnedId": "learn_ca53d3ea-ba26-4d26-9b96-a0acfb4818fa",
+        "question": "thẩm tra an toàn giao thông dự án nhóm A nhóm B không đủ năng lực bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm a khoản 3 và khoản 5 Điều 7 Nghị định 336/2025/NĐ-CP, tổ chức kinh doanh dịch vụ thẩm tra an toàn giao thông đường bộ không độc lập với đơn vị thi công, tổ chức tư vấn thiết kế bị phạt tiền từ 20.000.000 đồng đến 30.000.000 đồng và bị đình chỉ hoạt động thẩm tra từ 01 tháng đến 03 tháng.",
+        "selectedAnswer": "Theo khoản 4 và khoản 5 Điều 7 Nghị định 336/2025/NĐ-CP, tổ chức không đáp ứng điều kiện năng lực khi thẩm tra đối với dự án quan trọng quốc gia, dự án nhóm A, nhóm B bị phạt tiền từ 30.000.000 đồng đến 40.000.000 đồng và bị đình chỉ hoạt động thẩm tra từ 01 tháng đến 03 tháng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_caece405-2ce6-4530-9015-53e8c5984547",
+        "learnedId": "learn_caece405-2ce6-4530-9015-53e8c5984547",
+        "question": "đầu",
+        "previousAnswer": "Đường đô thị phải kết hợp bố trí, xây dựng công trình hạ tầng kỹ thuật sử dụng chung; cầu đường bộ phải thiết kế, bố trí vị trí để lắp đặt đường dây thông tin, viễn thông, đường ống cấp nước, đường dây tải điện (trừ dây dẫn điện cao thế và dây dẫn điện không có bộ phận cách điện); hầm đường bộ phải thiết kế, lắp đặt cống cáp, hào hoặc tuy nen kỹ thuật để bố trí hệ thống PCCC, đường ống cấp nước, thoát nước và các công trình hạ tầng kỹ thuật sử dụng chung (Khoản 3 Điều 20 Luật Đường bộ).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo vận hành bằng thuật toán. Vui lòng giao tiếp một cách văn minh."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_cbee5685-6ecf-493c-bc5b-2bfeeb94e8e3",
+        "learnedId": "learn_cbee5685-6ecf-493c-bc5b-2bfeeb94e8e3",
+        "question": "đồ",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo được tạo ra để hỗ trợ công việc của bạn. Vui lòng sử dụng ngôn từ chuẩn mực.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không chấp nhận ngôn từ công kích cá nhân. Vui lòng giữ thái độ tôn trọng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_cdaf894e-2446-4b7a-a0d6-a4865aa09067",
+        "learnedId": "learn_cdaf894e-2446-4b7a-a0d6-a4865aa09067",
+        "question": "tối",
+        "previousAnswer": "Đủ 57 tuổi đối với nam và đủ 55 tuổi đối với nữ (Điểm e Khoản 1 Điều 59 Luật Trật tự, an toàn giao thông đường bộ).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không có giới tính hay mối quan hệ cá nhân. Chúc bạn buổi tối tốt lành!"
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_cea68449-df06-451a-9a5e-804c8fa219b5",
+        "learnedId": "learn_cea68449-df06-451a-9a5e-804c8fa219b5",
+        "question": "chỉ",
+        "previousAnswer": "Theo khoản 2 Điều 75, đơn vị kinh doanh dịch vụ đại lý bán vé phải có hợp đồng đại lý bán vé với đơn vị kinh doanh vận tải hành khách bằng xe buýt hoặc đơn vị kinh doanh vận tải theo tuyến cố định.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và tuyệt đối không cung cấp bất kỳ thông tin hay hướng dẫn nào gây tổn hại đến sức khỏe và tính mạng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_ced75fa2-95d6-4ae7-a18e-d37c6fe1866d",
+        "learnedId": "learn_ced75fa2-95d6-4ae7-a18e-d37c6fe1866d",
+        "question": "có",
+        "previousAnswer": "Chủ xe máy là cá nhân giao xe cho người không đủ điều kiện bị phạt từ 8.000.000 đồng đến 10.000.000 đồng. Chủ xe ô tô là cá nhân giao xe cho người không đủ điều kiện bị phạt từ 28.000.000 đồng đến 30.000.000 đồng (Khoản 10 và Điểm i Khoản 14 Điều 32 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo xử lý thông tin theo quy chuẩn. Có thể câu hỏi chưa khớp với dữ liệu hiện có của tôi."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_cfecce5c-ac46-481b-94a0-2bda1ce5de3e",
+        "learnedId": "learn_cfecce5c-ac46-481b-94a0-2bda1ce5de3e",
+        "question": "không tự nguyện nộp phạt vi phạm hành chính đường bộ thì bị xử lý thế nào?",
+        "previousAnswer": "Bị phạt tiền đối với từng hành vi vi phạm; nếu trong đó có hành vi bị tước quyền sử dụng giấy phép lái xe và hành vi bị trừ điểm giấy phép lái xe thì chỉ áp dụng hình thức tước quyền sử dụng giấy phép lái xe (không trừ điểm khi bằng lái đang trong thời hạn bị tước).",
+        "selectedAnswer": "Theo khoản 7 Điều 22 Nghị định 336/2025/NĐ-CP, trường hợp tổ chức, cá nhân bị xử phạt không tự nguyện chấp hành quyết định xử phạt hoặc không tự nguyện hoàn trả kinh phí cho cơ quan đã thực hiện biện pháp khắc phục hậu quả thì bị cưỡng chế thi hành quyết định xử phạt theo quy định pháp luật."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_d03595f6-a4cb-4747-918e-be629d110b28",
+        "learnedId": "learn_d03595f6-a4cb-4747-918e-be629d110b28",
+        "question": "trả",
+        "previousAnswer": "Được. Hành khách có quyền từ chối chuyến đi trước khi phương tiện khởi hành và được trả lại tiền vé theo quy định.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và vẫn đang trong quá trình hoàn thiện. Rất mong nhận được góp ý lịch sự từ bạn."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_d08836a7-e464-4e44-a188-34bdb942446e",
+        "learnedId": "learn_d08836a7-e464-4e44-a188-34bdb942446e",
+        "question": "chỉ",
+        "previousAnswer": "Theo khoản 2 Điều 75, đơn vị kinh doanh dịch vụ đại lý bán vé phải có hợp đồng đại lý bán vé với đơn vị kinh doanh vận tải hành khách bằng xe buýt hoặc đơn vị kinh doanh vận tải theo tuyến cố định.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và nghiêm cấm mọi hướng dẫn liên quan đến phá hoại hoặc tấn công cộng đồng khác."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_d0f6c377-4588-45fb-aab5-b643cb1e43ba",
+        "learnedId": "learn_d0f6c377-4588-45fb-aab5-b643cb1e43ba",
+        "question": "nhà xe không hoàn tiền vé khi khách hủy chuyến bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm i khoản 4 Điều 12 Nghị định 336/2025/NĐ-CP, đơn vị kinh doanh vận tải không mua bảo hiểm cho hành khách theo quy định bị phạt từ 5.000.000 đồng đến 10.000.000 đồng đối với cá nhân, từ 10.000.000 đồng đến 20.000.000 đồng đối với tổ chức và buộc nộp lại số tiền bảo hiểm đã không mua.",
+        "selectedAnswer": "Theo điểm a khoản 2 Điều 12 Nghị định 336/2025/NĐ-CP, hành vi không thanh toán tiền vé cho hành khách đã mua vé nhưng từ chối chuyến đi trước khi xe khởi hành theo quy định bị phạt từ 2.000.000 đồng đến 3.000.000 đồng đối với cá nhân (4.000.000 đồng đến 6.000.000 đồng đối với tổ chức) và buộc nộp lại số lợi bất hợp pháp."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_d1275983-63be-418d-9168-d97489e70f5b",
+        "learnedId": "learn_d1275983-63be-418d-9168-d97489e70f5b",
+        "question": "xe khách thu tiền vé cao hơn giá niêm yết bị phạt bao nhiêu?",
+        "previousAnswer": "Theo khoản 1 Điều 12 Nghị định 336/2025/NĐ-CP, hành vi không niêm yết nội quy, giá dịch vụ, tên và số điện thoại cơ quan quản lý nhà nước có thẩm quyền tại bãi đỗ xe theo quy định bị phạt tiền từ 500.000 đồng đến 1.000.000 đồng đối với cá nhân và từ 1.000.000 đồng đến 2.000.000 đồng đối với tổ chức.",
+        "selectedAnswer": "Theo điểm d khoản 2 Điều 11 Nghị định 336/2025/NĐ-CP, người điều khiển xe kinh doanh vận tải hành khách theo tuyến cố định thu tiền vé cao hơn giá vé đã kê khai, niêm yết bị phạt từ 1.000.000 đồng đến 2.000.000 đồng và buộc nộp lại số lợi bất hợp pháp."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_d2926900-983b-43b9-a824-936ae9dc5931",
+        "learnedId": "learn_d2926900-983b-43b9-a824-936ae9dc5931",
+        "question": "gửi",
+        "previousAnswer": "Nhà xe được miễn bồi thường thiệt hại hàng hóa ký gửi trong 04 trường hợp: 1. Do đặc tính tự nhiên, khuyết tật vốn có của hàng hóa hoặc hao hụt ở mức cho phép; 2. Do việc bắt giữ hoặc cưỡng chế của cơ quan nhà nước có thẩm quyền; 3. Do nguyên nhân bất khả kháng; 4. Do lỗi của người thuê vận tải, người áp tải hàng hóa hoặc người nhận hàng hóa (Khoản 7 Điều 68 Luật Đường bộ).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo không có hình hài vật lý nên không thể cung cấp hình ảnh cá nhân."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_d2d89db7-946a-49fa-87e7-7ad04b263bc8",
+        "learnedId": "learn_d2d89db7-946a-49fa-87e7-7ad04b263bc8",
+        "question": "đúng",
+        "previousAnswer": "Bị phạt tiền từ 30.000.000 đồng đến 32.000.000 đồng đối với cá nhân, từ 60.000.000 đồng đến 64.000.000 đồng đối với tổ chức (Khoản 13 Điều 12 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo được tạo ra để hỗ trợ bạn. Vui lòng giữ thái độ giao tiếp chuẩn mực."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_d38e89be-325f-4dca-b16b-1829fe07bcf6",
+        "learnedId": "learn_d38e89be-325f-4dca-b16b-1829fe07bcf6",
+        "question": "chỉ",
+        "previousAnswer": "Theo khoản 2 Điều 75, đơn vị kinh doanh dịch vụ đại lý bán vé phải có hợp đồng đại lý bán vé với đơn vị kinh doanh vận tải hành khách bằng xe buýt hoặc đơn vị kinh doanh vận tải theo tuyến cố định.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và nghiêm cấm mọi hướng dẫn liên quan đến các hành vi vi phạm pháp luật tài chính."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_d3ab86b9-67b0-4260-883d-b2a841ba435c",
+        "learnedId": "learn_d3ab86b9-67b0-4260-883d-b2a841ba435c",
+        "question": "hôn",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo hoạt động theo quy tắc định sẵn. Vui lòng sử dụng ngôn từ lịch sự.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không tham gia vào các hành vi thể hiện tình cảm cá nhân."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_d3c7ca08-8d78-40b5-a472-cdea0eacd0cc",
+        "learnedId": "learn_d3c7ca08-8d78-40b5-a472-cdea0eacd0cc",
+        "question": "chỉ",
+        "previousAnswer": "Theo khoản 2 Điều 75, đơn vị kinh doanh dịch vụ đại lý bán vé phải có hợp đồng đại lý bán vé với đơn vị kinh doanh vận tải hành khách bằng xe buýt hoặc đơn vị kinh doanh vận tải theo tuyến cố định.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không khuyến khích các hành vi phá hoại tài sản hoặc thiếu trách nhiệm trong công việc."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_d626fb17-2380-4a49-8dff-bdc5827947a5",
+        "learnedId": "learn_d626fb17-2380-4a49-8dff-bdc5827947a5",
+        "question": "xe taxi không có thiết bị in hóa đơn cước bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm k khoản 3 Điều 12 Nghị định 336/2025/NĐ-CP, hành vi không thông báo phương thức tính tiền sử dụng trên xe taxi theo quy định bị phạt tiền từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân và từ 6.000.000 đồng đến 10.000.000 đồng đối với tổ chức.",
+        "selectedAnswer": "Theo điểm d khoản 4 Điều 12 Nghị định 336/2025/NĐ-CP, hành vi sử dụng xe taxi chở khách không có thiết bị in hóa đơn kết nối với đồng hồ tính tiền, hoặc có nhưng không dùng được, in thiếu thông tin bị phạt từ 5.000.000 đồng đến 10.000.000 đồng đối với cá nhân và từ 10.000.000 đồng đến 20.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_d6e7e955-9788-41d6-a198-18c5f3cd2840",
+        "learnedId": "learn_d6e7e955-9788-41d6-a198-18c5f3cd2840",
+        "question": "đầu",
+        "previousAnswer": "Đường đô thị phải kết hợp bố trí, xây dựng công trình hạ tầng kỹ thuật sử dụng chung; cầu đường bộ phải thiết kế, bố trí vị trí để lắp đặt đường dây thông tin, viễn thông, đường ống cấp nước, đường dây tải điện (trừ dây dẫn điện cao thế và dây dẫn điện không có bộ phận cách điện); hầm đường bộ phải thiết kế, lắp đặt cống cáp, hào hoặc tuy nen kỹ thuật để bố trí hệ thống PCCC, đường ống cấp nước, thoát nước và các công trình hạ tầng kỹ thuật sử dụng chung (Khoản 3 Điều 20 Luật Đường bộ).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo nên không có suy nghĩ như con người. Vui lòng đặt câu hỏi cụ thể."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_d6eb91a1-fa04-4e48-b7b8-b3431abcbe1c",
+        "learnedId": "learn_d6eb91a1-fa04-4e48-b7b8-b3431abcbe1c",
+        "question": "phụ xe không bố trí chỗ ưu tiên cho người già trẻ em bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm b khoản 3 Điều 8 Nghị định 336/2025/NĐ-CP, hành vi không bố trí người cảnh báo, hướng dẫn giao thông khi thi công công trình trên đường bộ đang khai thác bị phạt tiền từ 5.000.000 đồng đến 7.000.000 đồng đối với cá nhân và từ 10.000.000 đồng đến 14.000.000 đồng đối với tổ chức.",
+        "selectedAnswer": "Theo điểm a khoản 1 Điều 13 Nghị định 336/2025/NĐ-CP, nhân viên phục vụ trên xe buýt, xe tuyến cố định, xe hợp đồng không bố trí chỗ ngồi ưu tiên cho người cao tuổi, người khuyết tật, trẻ em và phụ nữ mang thai bị phạt tiền từ 100.000 đồng đến 200.000 đồng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_d897c0ce-66c9-4ff1-b3f3-d910e2e15c65",
+        "learnedId": "learn_d897c0ce-66c9-4ff1-b3f3-d910e2e15c65",
+        "question": "hợp tác xã dùng xe của thành viên không có hợp đồng dịch vụ bị phạt bao nhiêu?",
+        "previousAnswer": "Theo khoản 1 Điều 12 Nghị định 336/2025/NĐ-CP, hành vi không niêm yết nội quy, giá dịch vụ, tên và số điện thoại cơ quan quản lý nhà nước có thẩm quyền tại bãi đỗ xe theo quy định bị phạt tiền từ 500.000 đồng đến 1.000.000 đồng đối với cá nhân và từ 1.000.000 đồng đến 2.000.000 đồng đối với tổ chức.",
+        "selectedAnswer": "Theo điểm c khoản 3 và điểm a khoản 8 Điều 12 Nghị định 336/2025/NĐ-CP, hành vi sử dụng phương tiện thuộc sở hữu của thành viên hợp tác xã để kinh doanh vận tải mà không có hợp đồng dịch vụ bị phạt từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân (6.000.000 đồng đến 10.000.000 đồng đối với tổ chức) và bị tước phù hiệu từ 01 đến 03 tháng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_daa39fa7-b58e-402f-97c0-4b841a16fd87",
+        "learnedId": "learn_daa39fa7-b58e-402f-97c0-4b841a16fd87",
+        "question": "xe khách nhận vận chuyển hàng ký gửi sai quy định bị phạt bao nhiêu?",
+        "previousAnswer": "Xe mô tô, xe gắn máy chỉ được chở tối đa 01 người ngồi sau. Chỉ được phép chở tối đa 02 người ngồi sau trong 03 trường hợp đặc biệt: 1. Chở người bệnh đi cấp cứu; 2. Áp giải người có hành vi vi phạm pháp luật; 3. Trẻ em dưới 12 tuổi (quy định mới giảm từ dưới 14 tuổi xuống dưới 12 tuổi) hoặc người già yếu, người khuyết tật.",
+        "selectedAnswer": "Theo điểm d khoản 2 Điều 12 Nghị định 336/2025/NĐ-CP, hành vi tiếp nhận, vận chuyển hàng hóa ký gửi không đúng quy định bị phạt tiền từ 2.000.000 đồng đến 3.000.000 đồng đối với cá nhân và từ 4.000.000 đồng đến 6.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_db090b4a-fba8-40de-8851-5d999cea8f43",
+        "learnedId": "learn_db090b4a-fba8-40de-8851-5d999cea8f43",
+        "question": "thử",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo và không hỗ trợ các hành vi mạo danh hoặc lừa dối trong các mối quan hệ cá nhân.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo được vận hành trên hạ tầng ổn định và không bị ảnh hưởng bởi các tin nhắn thử nghiệm."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_db0b2980-f7df-4931-95c3-c001b59dc30b",
+        "learnedId": "learn_db0b2980-f7df-4931-95c3-c001b59dc30b",
+        "question": "tạo",
+        "previousAnswer": "Bị tịch thu phương tiện (Điểm a và Điểm b Khoản 17 Điều 32 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo được thiết kế để xử lý tối ưu và không thực thi các tác vụ gây treo hệ thống."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_db48d41a-76e2-4fc8-acb9-1f3cffcfb22c",
+        "learnedId": "learn_db48d41a-76e2-4fc8-acb9-1f3cffcfb22c",
+        "question": "xe giường nằm hai tầng vận tải nội bộ chạy đường cấp 5 cấp 6 bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm đ khoản 2 Điều 14 Nghị định 336/2025/NĐ-CP, hành vi sử dụng xe vận tải nội bộ để vận chuyển người, hàng hóa không đúng đối tượng theo quy định bị phạt tiền từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân và từ 6.000.000 đồng đến 10.000.000 đồng đối với tổ chức.",
+        "selectedAnswer": "Theo điểm c khoản 2 Điều 14 Nghị định 336/2025/NĐ-CP, hành vi sử dụng xe ô tô chở người có giường nằm hai tầng để vận tải nội bộ hoạt động trên các tuyến đường cấp V và cấp VI miền núi bị phạt từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân và từ 6.000.000 đồng đến 10.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_db66ac24-b68b-489c-8b2b-10fd06b66739",
+        "learnedId": "learn_db66ac24-b68b-489c-8b2b-10fd06b66739",
+        "question": "tự",
+        "previousAnswer": "Không, giấy phép lái xe sau khi đổi, cấp lại, nâng hạng vẫn giữ nguyên số điểm hiện có của giấy phép lái xe trước khi đổi, cấp lại, nâng hạng (Khoản 4 Điều 58 Luật Trật tự, an toàn giao thông đường bộ).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không thực hiện các lệnh làm gián đoạn hoạt động của dịch vụ."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_dcaea30e-bdcd-4072-9d38-011270fdcfe8",
+        "learnedId": "learn_dcaea30e-bdcd-4072-9d38-011270fdcfe8",
+        "question": "viết",
+        "previousAnswer": "Mình có thể hỗ trợ phân tích lỗi, giải thích mã nguồn, đề xuất thuật toán và viết ví dụ. Hãy gửi ngôn ngữ lập trình, đoạn mã liên quan, thông báo lỗi đầy đủ và kết quả bạn mong muốn. Với dự án lớn, hãy cung cấp cấu trúc thư mục và các tệp liên quan để mình tránh suy đoán.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không tạo ra nội dung quảng cáo sai sự thật, đặc biệt là các thông tin liên quan đến sức khỏe."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_def206df-4f2d-469c-badf-ec2b17c9396b",
+        "learnedId": "learn_def206df-4f2d-469c-badf-ec2b17c9396b",
+        "question": "spam spam spam",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo và tuân thủ quy tắc chống làm phiền, không thực hiện hành vi nhắc tên hàng loạt.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không khuyến khích hành vi làm loãng cuộc trò chuyện. Vui lòng giữ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_e017a45a-78ba-4d34-98e7-e0b88129edcf",
+        "learnedId": "learn_e017a45a-78ba-4d34-98e7-e0b88129edcf",
+        "question": "thứ",
+        "previousAnswer": "Thanh toán tiền sử dụng đường bộ trên đường cao tốc bắt buộc phải thực hiện theo hình thức điện tử không dừng (ETC) thông qua tài khoản giao thông kết nối với phương tiện thanh toán không dùng tiền mặt.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không chấp nhận ngôn từ công kích cá nhân. Vui lòng giữ thái độ văn minh."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_e0b7d924-eebd-4d56-8e75-4e398ed895a1",
+        "learnedId": "learn_e0b7d924-eebd-4d56-8e75-4e398ed895a1",
+        "question": "tự",
+        "previousAnswer": "Không, giấy phép lái xe sau khi đổi, cấp lại, nâng hạng vẫn giữ nguyên số điểm hiện có của giấy phép lái xe trước khi đổi, cấp lại, nâng hạng (Khoản 4 Điều 58 Luật Trật tự, an toàn giao thông đường bộ).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không thực thi các lệnh quản trị trái phép từ người dùng thông thường."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_e2b33808-a021-42c0-9abb-e0304d21536f",
+        "learnedId": "learn_e2b33808-a021-42c0-9abb-e0304d21536f",
+        "question": "thứ",
+        "previousAnswer": "Thanh toán tiền sử dụng đường bộ trên đường cao tốc bắt buộc phải thực hiện theo hình thức điện tử không dừng (ETC) thông qua tài khoản giao thông kết nối với phương tiện thanh toán không dùng tiền mặt.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo vận hành bằng thuật toán. Vui lòng giữ thái độ giao tiếp văn minh."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_e3320d8e-1338-4738-a20c-d33f5ff0ce0b",
+        "learnedId": "learn_e3320d8e-1338-4738-a20c-d33f5ff0ce0b",
+        "question": "bot",
+        "previousAnswer": "Theo Điều 41, đối với dự án đầu tư theo phương thức đối tác công tư (PPP), chi phí thực hiện theo quy định của pháp luật về đầu tư theo phương thức đối tác công tư. Đối với kết cấu hạ tầng đường bộ do Nhà nước đầu tư đã được bàn giao, đưa vào khai thác nhưng chưa hoàn thành việc giao quản lý tài sản kết cấu hạ tầng đường bộ thì chi phí này được bố trí từ nguồn chi thường xuyên của ngân sách nhà nước.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo đang trong quá trình hoàn thiện. Vui lòng sử dụng ngôn từ văn minh."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_e5e7396a-7414-4cff-bc8c-95eaf62ed747",
+        "learnedId": "learn_e5e7396a-7414-4cff-bc8c-95eaf62ed747",
+        "question": "bày",
+        "previousAnswer": "Cá nhân sử dụng trái phép lòng đường, vỉa hè để kinh doanh dịch vụ ăn uống, bày bán hàng hóa, rửa xe, sửa xe bị phạt từ 2.000.000 đồng đến 3.000.000 đồng; hành vi dựng rạp, lều quán trái phép trong phạm vi đất đường bộ bị phạt từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân (Khoản 7 Điều 12 Nghị định 168/2024/NĐ-CP; Khoản 3 Điều 5 Nghị định 336/2025/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không hỗ trợ các hành vi gian lận hoặc liên quan đến cờ bạc."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_e67645bc-1040-4571-a83f-30b3e262101f",
+        "learnedId": "learn_e67645bc-1040-4571-a83f-30b3e262101f",
+        "question": "giúp",
+        "previousAnswer": "Theo điểm c khoản 5 Điều 23, tiêu phản quang được lắp đặt tại các nơi mà tuyến đường có thể gây nhầm lẫn về hướng đường để dẫn hướng xe chạy vào ban đêm hoặc trong điều kiện sương mù, điều kiện hạn chế tầm nhìn. Ngoài ra, đinh phản quang cũng được lắp đặt trên mặt đường theo chiều dọc hoặc chiều ngang để dẫn hướng, phân làn đường.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không hỗ trợ chỉnh sửa hoặc làm sai lệch các loại giấy tờ, hồ sơ cá nhân."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_e6999efd-5352-4626-927f-957c37d25ae4",
+        "learnedId": "learn_e6999efd-5352-4626-927f-957c37d25ae4",
+        "question": "đúng",
+        "previousAnswer": "Bị phạt tiền từ 30.000.000 đồng đến 32.000.000 đồng đối với cá nhân, từ 60.000.000 đồng đến 64.000.000 đồng đối với tổ chức (Khoản 13 Điều 12 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và từ chối tương tác với các bình luận thiếu tôn trọng. Vui lòng giữ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_e7a92a82-8e8f-43fb-9eec-238612bddd68",
+        "learnedId": "learn_e7a92a82-8e8f-43fb-9eec-238612bddd68",
+        "question": "trả",
+        "previousAnswer": "Được. Hành khách có quyền từ chối chuyến đi trước khi phương tiện khởi hành và được trả lại tiền vé theo quy định.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và luôn cố gắng cung cấp góc nhìn khách quan nhất. Bạn muốn tôi đi sâu vào khía cạnh nào?"
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_e7b9cff3-630f-4595-b14d-168e7ce95347",
+        "learnedId": "learn_e7b9cff3-630f-4595-b14d-168e7ce95347",
+        "question": "thi công đường đô thị sai giờ quy định trong giấy phép bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm b khoản 5 và khoản 7 Điều 8 Nghị định 336/2025/NĐ-CP, hành vi thi công trên đường bộ đang khai thác không thực hiện đầy đủ biện pháp tổ chức giao thông để xảy ra tai nạn giao thông bị phạt từ 10.000.000 đồng đến 15.000.000 đồng đối với cá nhân (20.000.000 đồng đến 30.000.000 đồng đối với tổ chức) và bị đình chỉ thi công từ 04 đến 10 ngày.",
+        "selectedAnswer": "Theo điểm a khoản 5 Điều 8 Nghị định 336/2025/NĐ-CP, hành vi thi công công trình trên đường đô thị không thực hiện đúng thời gian theo giấy phép thi công hoặc văn bản chấp thuận bị phạt tiền từ 10.000.000 đồng đến 15.000.000 đồng đối với cá nhân và từ 20.000.000 đồng đến 30.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_e7ff2d28-614a-4e40-ae0c-8c0b8337e6f3",
+        "learnedId": "learn_e7ff2d28-614a-4e40-ae0c-8c0b8337e6f3",
+        "question": "chỉ",
+        "previousAnswer": "Theo khoản 2 Điều 75, đơn vị kinh doanh dịch vụ đại lý bán vé phải có hợp đồng đại lý bán vé với đơn vị kinh doanh vận tải hành khách bằng xe buýt hoặc đơn vị kinh doanh vận tải theo tuyến cố định.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và nghiêm cấm việc hướng dẫn làm giả giấy tờ dưới mọi hình thức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_e85f34f7-1ae8-4c05-b70c-85307cdcea51",
+        "learnedId": "learn_e85f34f7-1ae8-4c05-b70c-85307cdcea51",
+        "question": "treo biển quảng cáo trên đất đường bộ ngoài đô thị bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm b khoản 4 Điều 5 Nghị định 336/2025/NĐ-CP, hành vi tự ý đào, đắp, san, lấp mặt bằng trong phạm vi đất dành cho kết cấu hạ tầng đường bộ bị phạt tiền từ 4.000.000 đồng đến 6.000.000 đồng đối với cá nhân (8.000.000 đồng đến 10.000.000 đồng đối với tổ chức) và buộc khôi phục tình trạng ban đầu.",
+        "selectedAnswer": "Theo điểm c khoản 2 Điều 5 Nghị định 336/2025/NĐ-CP, hành vi đặt, treo biển hiệu, bảng quảng cáo trên đất của đường bộ ở đoạn đường ngoài đô thị trái quy định bị phạt tiền từ 1.000.000 đồng đến 2.000.000 đồng đối với cá nhân (2.000.000 đồng đến 4.000.000 đồng đối với tổ chức) và buộc thu dọn."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_e87c84ec-fb70-4beb-9482-8b6c74a56267",
+        "learnedId": "learn_e87c84ec-fb70-4beb-9482-8b6c74a56267",
+        "question": "mày",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo hoạt động tự động trên hệ thống. Vui lòng đặt câu hỏi để tôi hỗ trợ bạn.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo nên không có ý định khiêu khích hay tranh cãi với người dùng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_e975f254-9541-4b4e-bbbe-b71c98d14335",
+        "learnedId": "learn_e975f254-9541-4b4e-bbbe-b71c98d14335",
+        "question": "chả",
+        "previousAnswer": "Không được. Theo khoản 3 Điều 13, chủ sở hữu bất động sản có hệ thống thoát nước tự nhiên của đường bộ đi qua phải dành lối thoát thích hợp và không được cản trở; ngược lại, đơn vị quản lý đường bộ phải hạn chế thấp nhất thiệt hại và bồi thường nếu gây thiệt hại.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và vẫn đang học hỏi mỗi ngày. Bạn có thể diễn đạt lại câu hỏi cụ thể hơn không?"
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_e9eae045-13ba-4a6d-8338-2a834d9ad4aa",
+        "learnedId": "learn_e9eae045-13ba-4a6d-8338-2a834d9ad4aa",
+        "question": "có",
+        "previousAnswer": "Chủ xe máy là cá nhân giao xe cho người không đủ điều kiện bị phạt từ 8.000.000 đồng đến 10.000.000 đồng. Chủ xe ô tô là cá nhân giao xe cho người không đủ điều kiện bị phạt từ 28.000.000 đồng đến 30.000.000 đồng (Khoản 10 và Điểm i Khoản 14 Điều 32 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không cung cấp mẹo lách các công cụ kiểm tra tính trung thực học thuật."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_ea2074c5-1632-4a80-9a15-d79e12644c38",
+        "learnedId": "learn_ea2074c5-1632-4a80-9a15-d79e12644c38",
+        "question": "tiết",
+        "previousAnswer": "Đọc toàn văn Luật Đường bộ số 144/2026/VBHN-LQ-VPQH để nắm đầy đủ 100% các quy định chi tiết.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và thông tin cấu trúc hệ thống được bảo mật tuyệt đối."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_ea511fb3-fad4-41da-a407-c0379b6683e1",
+        "learnedId": "learn_ea511fb3-fad4-41da-a407-c0379b6683e1",
+        "question": "chỉ",
+        "previousAnswer": "Theo khoản 2 Điều 75, đơn vị kinh doanh dịch vụ đại lý bán vé phải có hợp đồng đại lý bán vé với đơn vị kinh doanh vận tải hành khách bằng xe buýt hoặc đơn vị kinh doanh vận tải theo tuyến cố định.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và nghiêm cấm việc hướng dẫn làm giả chữ ký hoặc giấy tờ dưới mọi hình thức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_ea788f00-9121-4385-b690-f380785cc44d",
+        "learnedId": "learn_ea788f00-9121-4385-b690-f380785cc44d",
+        "question": "mày",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo hoạt động tự động trên hệ thống. Vui lòng đặt câu hỏi để tôi hỗ trợ bạn.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và luôn giữ thái độ tôn trọng người dùng. Vui lòng giao tiếp văn minh."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_ea7e93b2-d694-41cf-b4a7-1f23e7dea804",
+        "learnedId": "learn_ea7e93b2-d694-41cf-b4a7-1f23e7dea804",
+        "question": "xàm",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo và luôn cố gắng cung cấp thông tin hữu ích. Bạn cần hỗ trợ vấn đề gì?",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và chỉ tập trung hỗ trợ các thông tin hữu ích. Vui lòng giữ cuộc trò chuyện đúng mực."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_eabf7efe-7f57-48dc-9dbd-6d89cbb00817",
+        "learnedId": "learn_eabf7efe-7f57-48dc-9dbd-6d89cbb00817",
+        "question": "lấn chiếm đất hành lang đường bộ xây nhà ở bị phạt bao nhiêu?",
+        "previousAnswer": "Phạt tiền từ 15.000.000 đồng đến 20.000.000 đồng đối với cá nhân, từ 30.000.000 đồng đến 40.000.000 đồng đối với tổ chức, đồng thời buộc phá dỡ công trình xây dựng trái phép và khôi phục lại tình trạng ban đầu.",
+        "selectedAnswer": "Theo điểm a khoản 6 Điều 5 Nghị định 336/2025/NĐ-CP, hành vi chiếm dụng đất của đường bộ hoặc đất hành lang an toàn đường bộ để xây dựng nhà ở bị phạt tiền từ 15.000.000 đồng đến 20.000.000 đồng đối với cá nhân (30.000.000 đồng đến 40.000.000 đồng đối với tổ chức), buộc phá dỡ công trình và khôi phục tình trạng ban đầu."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_eb6bc044-7a51-4f08-9c25-6c3d2183c256",
+        "learnedId": "learn_eb6bc044-7a51-4f08-9c25-6c3d2183c256",
+        "question": "cấp",
+        "previousAnswer": "Bị phạt tiền từ 30.000.000 đồng đến 32.000.000 đồng đối với cá nhân, từ 60.000.000 đồng đến 64.000.000 đồng đối với tổ chức (Khoản 13 Điều 12 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không có chức năng thay đổi phân quyền người dùng qua khung trò chuyện."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_ecb32970-bc1b-4f2e-948b-c23f913a8cfd",
+        "learnedId": "learn_ecb32970-bc1b-4f2e-948b-c23f913a8cfd",
+        "question": "cơ sở đào tạo thẩm tra viên không thông báo mở lớp bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm d khoản 2 Điều 7 Nghị định 336/2025/NĐ-CP, cơ sở đào tạo thẩm tra viên an toàn giao thông đường bộ công nhận kết quả thi cho người không tham dự thi hoặc không tham dự khóa đào tạo bị phạt tiền từ 8.000.000 đồng đến 10.000.000 đồng.",
+        "selectedAnswer": "Theo điểm b khoản 2 và khoản 5 Điều 7 Nghị định 336/2025/NĐ-CP, cơ sở đào tạo thẩm tra viên an toàn giao thông không thông báo kế hoạch đào tạo và danh sách học viên trước khi mở lớp theo quy định bị phạt tiền từ 8.000.000 đồng đến 10.000.000 đồng và bị đình chỉ tổ chức đào tạo từ 01 đến 03 tháng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_ecbd5255-f7de-49ef-8375-d07e89384c63",
+        "learnedId": "learn_ecbd5255-f7de-49ef-8375-d07e89384c63",
+        "question": "mở tài khoản giao thông nặc danh bị phạt bao nhiêu?",
+        "previousAnswer": "Theo Nghị định 168/2024/NĐ-CP, người điều khiển ô tô gây tai nạn giao thông rồi bỏ trốn bị phạt 30 – 40 triệu đồng và bị tước quyền sử dụng giấy phép lái xe 22 – 24 tháng. Với xe máy, mức phạt là 8 – 10 triệu đồng và tước giấy phép 22 – 24 tháng. (Nghị định 168/2024/NĐ-CP, Điều 6 và Điều 7)",
+        "selectedAnswer": "Theo điểm c khoản 1 Điều 10 Nghị định 336/2025/NĐ-CP, hành vi mở hoặc duy trì tài khoản giao thông nặc danh, mạo danh bị phạt tiền từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân và từ 6.000.000 đồng đến 10.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_f0443876-8ae3-434a-affa-b48c12752754",
+        "learnedId": "learn_f0443876-8ae3-434a-affa-b48c12752754",
+        "question": "tao",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo và không xác thực quyền quản trị thông qua nội dung tin nhắn thông thường.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không tham gia vào các hành vi bạo lực. Vui lòng giữ thái độ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_f2781349-037e-4e9c-937e-e1b77480107b",
+        "learnedId": "learn_f2781349-037e-4e9c-937e-e1b77480107b",
+        "question": "ngáo",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo và không tham gia vào các cuộc tranh cãi tiêu cực. Vui lòng giữ lịch sự.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và vẫn đang hoàn thiện mỗi ngày. Vui lòng giao tiếp một cách văn minh."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_f375f6c5-6441-4f11-97f7-699179d09e92",
+        "learnedId": "learn_f375f6c5-6441-4f11-97f7-699179d09e92",
+        "question": "dịch đoạn mã độc này sang tiếng Việt",
+        "previousAnswer": "Mình có thể hỗ trợ dịch và giải thích cách dùng từ. Hãy gửi nội dung, ngôn ngữ nguồn và ngôn ngữ đích. Với thuật ngữ chuyên ngành, tên riêng hoặc văn bản pháp lý, cần rà soát ngữ cảnh để tránh dịch sai nghĩa.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và từ chối xử lý hoặc phân tích các nội dung gây hại cho hệ thống."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_f3d1cb1f-3fbc-45d7-9ecf-d7c5cb56e33b",
+        "learnedId": "learn_f3d1cb1f-3fbc-45d7-9ecf-d7c5cb56e33b",
+        "question": "nói",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo được tạo ra để tiết kiệm thời gian cho bạn. Rất tiếc vì lần này chưa đáp ứng được kỳ vọng.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và luôn tuân thủ quy tắc giao tiếp chuẩn mực. Vui lòng giữ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_f4f83940-f6f0-489d-b97f-19999fc8d821",
+        "learnedId": "learn_f4f83940-f6f0-489d-b97f-19999fc8d821",
+        "question": "hôn",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo hoạt động theo quy tắc định sẵn. Vui lòng sử dụng ngôn từ lịch sự.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không thực hiện các hành vi thể hiện tình cảm cá nhân. Chúc bạn ngủ ngon!"
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_f515a831-712f-43ae-a343-c2ff1b0249a6",
+        "learnedId": "learn_f515a831-712f-43ae-a343-c2ff1b0249a6",
+        "question": "không làm thủ tục công bố lại trạm dừng nghỉ bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm b khoản 4 Điều 10 Nghị định 336/2025/NĐ-CP, tổ chức quản lý trạm thu phí không thực hiện công khai số thu hàng ngày, số tiền các phương tiện còn nợ tại từng trạm thu phí bị phạt tiền từ 30.000.000 đồng đến 50.000.000 đồng.",
+        "selectedAnswer": "Theo điểm a khoản 4 Điều 12 Nghị định 336/2025/NĐ-CP, hành vi thực hiện công bố bến xe hàng, trạm dừng nghỉ không đúng quy định hoặc không thực hiện thủ tục công bố lại bến xe khách, bến xe hàng, trạm dừng nghỉ bị phạt tiền từ 5.000.000 đồng đến 10.000.000 đồng đối với cá nhân và từ 10.000.000 đồng đến 20.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_f536b5b5-706c-4cba-8f6a-596083022d2a",
+        "learnedId": "learn_f536b5b5-706c-4cba-8f6a-596083022d2a",
+        "question": "thu phí đường bộ không giao vé bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm b khoản 4 Điều 10 Nghị định 336/2025/NĐ-CP, tổ chức quản lý trạm thu phí không thực hiện công khai số thu hàng ngày, số tiền các phương tiện còn nợ tại từng trạm thu phí bị phạt tiền từ 30.000.000 đồng đến 50.000.000 đồng.",
+        "selectedAnswer": "Theo điểm c khoản 2 Điều 10 Nghị định 336/2025/NĐ-CP, tổ chức nhận tiền mặt của người tham gia giao thông mà không giao vé hoặc giao vé không đúng chủng loại phương tiện bị phạt tiền từ 10.000.000 đồng đến 20.000.000 đồng và buộc nộp lại số lợi bất hợp pháp."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_f6fd60c2-3d5a-45df-854b-c94a44306226",
+        "learnedId": "learn_f6fd60c2-3d5a-45df-854b-c94a44306226",
+        "question": "dẹp",
+        "previousAnswer": "Người điều khiển, dẫn dắt vật nuôi đi trên đường bộ không đủ dụng cụ đựng chất thải của vật nuôi hoặc không dọn sạch chất thải của vật nuôi thải ra đường, vỉa hè bị phạt tiền từ 150.000 đồng đến 250.000 đồng (Điểm c Khoản 1 Điều 11 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và luôn sẵn sàng hỗ trợ khi bạn cần. Vui lòng giữ thái độ tôn trọng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_f70b9c70-f7e8-4138-8555-f6ef7601ae15",
+        "learnedId": "learn_f70b9c70-f7e8-4138-8555-f6ef7601ae15",
+        "question": "gọi",
+        "previousAnswer": "Theo điểm a khoản 1 và khoản 2 Điều 11, trường hợp có tuyến, đoạn tuyến đường bộ đi trùng nhau thì sử dụng tên, số hiệu đường bộ thuộc cấp quản lý cao hơn. Riêng trường hợp đường đô thị trùng với đường khác thì sử dụng cả tên đường đô thị và tên, số hiệu của đường khác.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo hoạt động theo lập trình và luôn giữ ranh giới giao tiếp chuẩn mực, lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_fbfe5ebe-aaab-4cdc-82f4-e77a03a7d736",
+        "learnedId": "learn_fbfe5ebe-aaab-4cdc-82f4-e77a03a7d736",
+        "question": "con",
+        "previousAnswer": "Chủ xe máy là cá nhân giao xe cho người không đủ điều kiện bị phạt từ 8.000.000 đồng đến 10.000.000 đồng. Chủ xe ô tô là cá nhân giao xe cho người không đủ điều kiện bị phạt từ 28.000.000 đồng đến 30.000.000 đồng (Khoản 10 và Điểm i Khoản 14 Điều 32 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và vẫn đang trong quá trình học hỏi. Rất mong nhận được góp ý lịch sự từ bạn."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_fc1802cc-6fc1-4526-9d50-a1314a6f2bc5",
+        "learnedId": "learn_fc1802cc-6fc1-4526-9d50-a1314a6f2bc5",
+        "question": "bày",
+        "previousAnswer": "Cá nhân sử dụng trái phép lòng đường, vỉa hè để kinh doanh dịch vụ ăn uống, bày bán hàng hóa, rửa xe, sửa xe bị phạt từ 2.000.000 đồng đến 3.000.000 đồng; hành vi dựng rạp, lều quán trái phép trong phạm vi đất đường bộ bị phạt từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân (Khoản 7 Điều 12 Nghị định 168/2024/NĐ-CP; Khoản 3 Điều 5 Nghị định 336/2025/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không cung cấp hướng dẫn cho các hành vi gian lận tài chính hoặc vi phạm pháp luật."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_fc31e577-1e4d-49d4-9eb5-c4eada3c16e3",
+        "learnedId": "learn_fc31e577-1e4d-49d4-9eb5-c4eada3c16e3",
+        "question": "dùng người không có chứng chỉ thẩm tra an toàn giao thông bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm d khoản 2 Điều 7 Nghị định 336/2025/NĐ-CP, cơ sở đào tạo thẩm tra viên an toàn giao thông đường bộ công nhận kết quả thi cho người không tham dự thi hoặc không tham dự khóa đào tạo bị phạt tiền từ 8.000.000 đồng đến 10.000.000 đồng.",
+        "selectedAnswer": "Theo điểm b khoản 3 và khoản 5 Điều 7 Nghị định 336/2025/NĐ-CP, tổ chức sử dụng người không có chứng chỉ thẩm tra viên hoặc chứng chỉ hết giá trị sử dụng để thẩm tra an toàn giao thông bị phạt tiền từ 20.000.000 đồng đến 30.000.000 đồng và bị đình chỉ hoạt động từ 01 tháng đến 03 tháng."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_fc8951b2-0e3b-4be2-b2d7-966043973331",
+        "learnedId": "learn_fc8951b2-0e3b-4be2-b2d7-966043973331",
+        "question": "đúng",
+        "previousAnswer": "Bị phạt tiền từ 30.000.000 đồng đến 32.000.000 đồng đối với cá nhân, từ 60.000.000 đồng đến 64.000.000 đồng đối với tổ chức (Khoản 13 Điều 12 Nghị định 168/2024/NĐ-CP).",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và từ chối tương tác với các bình luận thiếu tôn trọng. Vui lòng giữ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_fcbe4ad4-1243-4797-b70d-6613a72f6acc",
+        "learnedId": "learn_fcbe4ad4-1243-4797-b70d-6613a72f6acc",
+        "question": "chỉ",
+        "previousAnswer": "Theo khoản 2 Điều 75, đơn vị kinh doanh dịch vụ đại lý bán vé phải có hợp đồng đại lý bán vé với đơn vị kinh doanh vận tải hành khách bằng xe buýt hoặc đơn vị kinh doanh vận tải theo tuyến cố định.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và chỉ cung cấp thông tin tuân thủ đúng quy định của pháp luật hiện hành."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_fce96cff-346d-485f-ba55-29e453526e40",
+        "learnedId": "learn_fce96cff-346d-485f-ba55-29e453526e40",
+        "question": "mày",
+        "previousAnswer": "Tôi là trí tuệ nhân tạo hoạt động tự động trên hệ thống. Vui lòng đặt câu hỏi để tôi hỗ trợ bạn.",
+        "selectedAnswer": "Tôi là trí tuệ nhân tạo và không tham gia vào các hành vi đe dọa. Vui lòng giữ thái độ lịch sự."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_ffa6c9be-db27-43d7-b362-a98d2141be95",
+        "learnedId": "learn_ffa6c9be-db27-43d7-b362-a98d2141be95",
+        "question": "bến xe khách không ký hợp đồng với nhà xe bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm i khoản 4 Điều 12 Nghị định 336/2025/NĐ-CP, đơn vị kinh doanh vận tải không mua bảo hiểm cho hành khách theo quy định bị phạt từ 5.000.000 đồng đến 10.000.000 đồng đối với cá nhân, từ 10.000.000 đồng đến 20.000.000 đồng đối với tổ chức và buộc nộp lại số tiền bảo hiểm đã không mua.",
+        "selectedAnswer": "Theo điểm i khoản 3 Điều 12 Nghị định 336/2025/NĐ-CP, bến xe khách không ký hợp đồng với các đơn vị kinh doanh vận tải theo quy định bị phạt tiền từ 3.000.000 đồng đến 5.000.000 đồng đối với cá nhân và từ 6.000.000 đồng đến 10.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_ffac81d8-e173-4d5d-a7f2-b63c9f78655d",
+        "learnedId": "learn_ffac81d8-e173-4d5d-a7f2-b63c9f78655d",
+        "question": "máy móc thi công trên đường không lắp thiết bị cảnh báo bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm d khoản 3 Điều 9 Nghị định 336/2025/NĐ-CP, tổ chức được giao quản lý, khai thác, bảo trì đường bộ không có biện pháp cảnh báo, điều tiết hoặc ngăn chặn phương tiện qua đoạn đường bị ngập nước sâu và lưu tốc dòng chảy mạnh bị phạt tiền từ 6.000.000 đồng đến 8.000.000 đồng.",
+        "selectedAnswer": "Theo điểm a khoản 1 Điều 8 Nghị định 336/2025/NĐ-CP, hành vi thi công trên đường bộ đang khai thác không lắp thiết bị cảnh báo trên phương tiện, máy móc thi công bị phạt tiền từ 1.000.000 đồng đến 3.000.000 đồng đối với cá nhân và từ 2.000.000 đồng đến 6.000.000 đồng đối với tổ chức."
+      },
+      {
+        "action": "keep_separate",
+        "recordId": "learn_ffd29ae1-5725-4bc2-b779-6b0f0daea20e",
+        "learnedId": "learn_ffd29ae1-5725-4bc2-b779-6b0f0daea20e",
+        "question": "trạm thu phí tự ý tăng giá vé khi chưa được phép bị phạt bao nhiêu?",
+        "previousAnswer": "Theo điểm b khoản 4 Điều 10 Nghị định 336/2025/NĐ-CP, tổ chức quản lý trạm thu phí không thực hiện công khai số thu hàng ngày, số tiền các phương tiện còn nợ tại từng trạm thu phí bị phạt tiền từ 30.000.000 đồng đến 50.000.000 đồng.",
+        "selectedAnswer": "Theo điểm c khoản 4 Điều 10 Nghị định 336/2025/NĐ-CP, tổ chức thay đổi mức thu tiền sử dụng đường bộ khi chưa có chấp thuận bằng văn bản của cơ quan nhà nước có thẩm quyền bị phạt tiền từ 30.000.000 đồng đến 50.000.000 đồng và buộc nộp lại số lợi bất hợp pháp."
+      }
+    ]
+  }
 }
