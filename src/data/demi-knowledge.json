@@ -29340,7 +29340,7 @@
       "verified": true,
       "conflictResolution": "keep_separate"
     }
-    ],
+  ],
   "demiResolution": {
     "schemaVersion": 1,
     "algorithm": "SHA-256",
