@@ -182,10 +182,38 @@ export async function initializeDemi(options) {
     async (stepSignal) => {
       const status = await getGenerationCutoverStatus({ verifyChecksum: false });
       throwIfAborted(stepSignal);
-      if (!status.activeHealth?.ok) {
-        console.warn('Demi: generation đang hoạt động gặp lỗi toàn vẹn; đang tự động khôi phục.', status.activeHealth?.reason);
+
+      // Chỉ xét rollback khi thực sự có generation đang active.
+      // Nếu chưa có pointer (lần chạy đầu / DB mới), activeHealth là null
+      // nhưng đó KHÔNG phải lỗi — bỏ qua để không gọi rollback vô ích.
+      if (!status.pointer?.generationId) {
+        return;
+      }
+
+      if (status.activeHealth?.ok) {
+        return;
+      }
+
+      console.warn(
+        'Demi: generation đang hoạt động gặp lỗi toàn vẹn; đang tự động khôi phục.',
+        status.activeHealth?.reason,
+      );
+
+      try {
         await rollbackActiveGeneration();
         generationRolledBack = true;
+      } catch (rollbackError) {
+        // Không có generation dự phòng hoặc rollback thất bại:
+        // log cảnh báo nhưng KHÔNG throw, để bootstrap tiếp tục.
+        console.warn(
+          'Demi: không thể rollback generation; tiếp tục với generation hiện tại.',
+          rollbackError,
+        );
+        onProgress({
+          name: 'generation-verify',
+          label: 'Không thể rollback generation; tiếp tục với dữ liệu hiện tại',
+          status: 'warning',
+        });
       }
     },
     onProgress,

@@ -88,6 +88,15 @@ function parseBrowserCursor(afterId) {
   return { sourceIndex, cursor };
 }
 
+/**
+ * @param {{
+ *   source?: 'all' | 'bundled' | 'custom' | 'learned' | 'pack',
+ *   afterId?: string | null,
+ *   limit?: number,
+ *   query?: string,
+ *   categoryId?: string,
+ * }} [options]
+ */
 export async function getKnowledgeBrowserPage({
   source = 'learned',
   afterId = null,
@@ -96,7 +105,13 @@ export async function getKnowledgeBrowserPage({
   categoryId = '',
 } = {}) {
   const normalizedCategory = normalizeCategoryFilter(categoryId);
-  const categoryOption = normalizedCategory ? { categoryId: normalizedCategory } : {};
+  const categoryOption = normalizedCategory
+    ? { categoryId: normalizedCategory }
+    : {};
+
+  if (!Number.isInteger(limit) || limit <= 0) {
+    throw new RangeError('Limit phải là số nguyên dương.');
+  }
 
   if (source !== 'all') {
     return getKnowledgePage({
@@ -111,13 +126,18 @@ export async function getKnowledgeBrowserPage({
   const parsed = parseBrowserCursor(afterId);
   let sourceIndex = parsed.sourceIndex;
   let cursor = parsed.cursor;
+
   const records = [];
   let nextCursor = null;
   let hasMore = false;
 
-  while (sourceIndex < BROWSER_SOURCES.length && records.length < limit) {
+  while (
+    sourceIndex < BROWSER_SOURCES.length &&
+    records.length < limit
+  ) {
     const activeSource = BROWSER_SOURCES[sourceIndex];
     const remaining = limit - records.length;
+
     const page = await getKnowledgePage({
       source: activeSource,
       afterId: cursor,
@@ -126,21 +146,27 @@ export async function getKnowledgeBrowserPage({
       ...categoryOption,
     });
 
-    for (const item of page.records) {
-      records.push(item);
-    }
+    records.push(...page.records);
 
-    if (page.hasMore && page.nextCursor) {
+    // Vẫn còn dữ liệu trong source hiện tại.
+    if (page.hasMore) {
+      if (!page.nextCursor) {
+        throw new Error(
+          `Source "${activeSource}" báo hasMore nhưng thiếu nextCursor.`
+        );
+      }
+
       nextCursor = `all:${sourceIndex}:${page.nextCursor}`;
       hasMore = true;
       break;
     }
 
-    const lastItem = page.records.at(-1);
+    // Source hiện tại đã hoàn tất.
     sourceIndex += 1;
     cursor = null;
 
     if (records.length >= limit) {
+      // Tìm source tiếp theo thực sự có dữ liệu.
       while (sourceIndex < BROWSER_SOURCES.length) {
         const probe = await getKnowledgePage({
           source: BROWSER_SOURCES[sourceIndex],
@@ -149,18 +175,28 @@ export async function getKnowledgeBrowserPage({
           query,
           ...categoryOption,
         });
+
         if (probe.records.length > 0) {
           hasMore = true;
-          nextCursor = `all:${sourceIndex - 1}:${lastItem?.id || ''}`;
+
+          // Chuyển thẳng sang source tiếp theo.
+          nextCursor = `all:${sourceIndex}:`;
           break;
         }
+
         sourceIndex += 1;
       }
+
       break;
     }
   }
 
-  return { records, nextCursor, hasMore, limit };
+  return {
+    records,
+    nextCursor,
+    hasMore,
+    limit,
+  };
 }
 
 export async function getAllLearnedKnowledge() {

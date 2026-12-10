@@ -56,7 +56,7 @@ import {
 import { createFullBackup, LEARNED_KEY, parseFullBackup, CHAT_STORAGE_KEY, CUSTOM_KNOWLEDGE_BASE_KEY, CUSTOM_KNOWLEDGE_KEY, DEPRECATED_KNOWLEDGE_STORAGE_KEYS, LEARNING_SETTINGS_KEY, UNKNOWN_QUESTIONS_KEY, restoreFullBackup, clearChatHistory, clearUnknownQuestions, createKnowledgeExport, getKnowledgeOverrides, loadChatHistory, mergeKnowledgeEntries, parseKnowledgeFile, parseKnowledgeImport, purgeDeprecatedKnowledgeLocalStorage, saveChatHistory, recordUnknownQuestion, loadUnknownQuestions, createKnowledgeExportReport, createKnowledgeExportReportAsync, semanticDuplicate, resolveKnowledgeExportConflicts, createLearningSnapshot, restoreLearningSnapshot, loadLearningHistory, recordLearningHistory, deleteLearningHistoryEntry, clearLearningHistory, loadLearningSettings, saveLearningSettings, serializeJsonBlobAsync } from './utils/chatStorage.js';
 import { exportFullBackup, restoreFullBackupData } from './features/backup/backupService.js';
 import { createKnowledgeController, createVerifiedKnowledgeExport, installKnowledgePack, parseKnowledgePackJsonl, prepareVerifiedExportReport, resolveVerifiedExportReport, sha256Hex, verifyKnowledgeExportResolution } from './features/knowledge/knowledgePack.js';
-import { createKnowledgeBackupStream, discardStagedKnowledgeRestore, stageKnowledgeRecordsRestore, stageKnowledgeRestore, commitStagedKnowledgeRestore, getKnowledgeRestoreStatus, cleanupIncompleteKnowledgeRestores, restoreKnowledgeStreamToGeneration } from './infrastructure/backup/knowledgeBackup.js';
+import { createKnowledgeBackupStream, stageKnowledgeRecordsRestore, stageKnowledgeRestore, commitStagedKnowledgeRestore, getKnowledgeRestoreStatus, cleanupIncompleteKnowledgeRestores, restoreKnowledgeStreamToGeneration } from './infrastructure/backup/knowledgeBackup.js';
 import { getAllCustomKnowledge, getCustomKnowledgeCount, getCustomKnowledgePage, getKnowledgeBrowserPage, replaceAllCustomKnowledge, createLearnedKnowledgeReviewProposal, getAllLearnedKnowledge, getLearnedKnowledgeCount, getLearnedKnowledgePage, getLearnedKnowledgeVersions, getPendingLearnedKnowledgeReviews, removeLearnedKnowledgeRecord, replaceAllLearnedKnowledge, resolveLearnedKnowledgeReview, saveLearnedKnowledgeRecord } from './infrastructure/database/repositories.js';
 import { createKnowledgeSearchClient } from './infrastructure/workers/workerClients.js';
 import { acquireLegacyKnowledgeWriteBarrier, GENERATION_CUTOVER_KEY, LEGACY_KNOWLEDGE_WRITE_BARRIER_KEY, releaseLegacyKnowledgeWriteBarrier, renewLegacyKnowledgeWriteBarrier } from './infrastructure/database/legacyKnowledgeWriteBarrier.js';
@@ -150,6 +150,125 @@ async function withAbortOnKnowledgePut(run: () => Promise<void>) {
     prototype.put = originalPut;
     prototype.add = originalAdd;
   }
+}
+
+async function deleteTestDatabase(
+  databaseName: string,
+  blockedMessage = 'Test database deletion was blocked.',
+) {
+  await new Promise<void>((resolve, reject) => {
+    const deletion = indexedDB.deleteDatabase(databaseName);
+    deletion.onsuccess = () => resolve();
+    deletion.onerror = () => reject(deletion.error);
+    deletion.onblocked = () => reject(new Error(blockedMessage));
+  });
+}
+
+async function withGenerationTestDatabase(
+  prefix: string,
+  run: (database: IDBDatabase) => Promise<void>,
+  { withMetadata = false }: { withMetadata?: boolean } = {},
+) {
+  const databaseName = `${prefix}-${Date.now()}-${Math.random()}`;
+  const request = indexedDB.open(databaseName, 1);
+  request.onupgradeneeded = () => {
+    if (withMetadata) {
+      request.result.createObjectStore('metadata', { keyPath: 'key' });
+    }
+    createGenerationStores({
+      database: request.result,
+      transaction: request.transaction,
+    });
+  };
+  const database = await requestResult(request);
+  try {
+    await run(database);
+  } finally {
+    database.close();
+    await deleteTestDatabase(databaseName, `Test database "${prefix}" deletion was blocked.`);
+  }
+}
+
+async function withGlobalWindow(
+  run: () => Promise<void>,
+  {
+    windowValue = globalThis,
+    localStorage,
+  }: {
+    windowValue?: unknown;
+    localStorage?: Storage;
+  } = {},
+) {
+  const globalObj = globalThis as Record<string, unknown>;
+  const previousWindow = globalObj.window;
+  const previousLocalStorage = globalObj.localStorage;
+  globalObj.window = windowValue;
+  if (localStorage !== undefined) {
+    globalObj.localStorage = localStorage;
+  }
+  try {
+    await run();
+  } finally {
+    if (previousWindow === undefined) {
+      delete globalObj.window;
+    } else {
+      globalObj.window = previousWindow;
+    }
+    if (localStorage !== undefined) {
+      if (previousLocalStorage === undefined) {
+        delete globalObj.localStorage;
+      } else {
+        globalObj.localStorage = previousLocalStorage;
+      }
+    }
+  }
+}
+
+async function withAbortOnRecordDelete(
+  source: string,
+  abortOnCall: number,
+  run: () => Promise<void>,
+) {
+  const originalStoreDelete = IDBObjectStore.prototype.delete;
+  let matchCount = 0;
+  IDBObjectStore.prototype.delete = function patchedDelete(key: IDBValidKey | IDBKeyRange) {
+    if (
+      this.name === GENERATION_STORE_NAMES.records &&
+      Array.isArray(key) &&
+      key[1] === source
+    ) {
+      matchCount += 1;
+      if (matchCount === abortOnCall) {
+        const tx = this.transaction;
+        const result = originalStoreDelete.call(this, key);
+        tx.abort();
+        return result;
+      }
+    }
+    return originalStoreDelete.call(this, key);
+  };
+  try {
+    await run();
+  } finally {
+    IDBObjectStore.prototype.delete = originalStoreDelete;
+  }
+}
+
+type KnowledgeControllerOptions = Parameters<typeof createKnowledgeController>[0];
+
+function createTestKnowledgeController(
+  overrides: Partial<KnowledgeControllerOptions> & Pick<KnowledgeControllerOptions, 'knowledgeData'>,
+) {
+  return createKnowledgeController({
+    searchClientRef: { current: null },
+    indexReadyRef: { current: false },
+    setIsDataLoading: () => {},
+    setExportReview: () => {},
+    setShowLearningManager: () => {},
+    appendBotReply: () => {},
+    refreshLearnedKnowledge: async () => {},
+    ...overrides,
+  });
 }
 
 async function resetDeviceKnowledgeStores({
@@ -275,62 +394,54 @@ test('stops the active bootstrap step when its AbortSignal fires during progress
 
 test('initializeDemi skips redundant bundled writes when bundled-signature matches and updates when it changes', async () => {
   await deleteKnowledgeDatabase();
-  const previousWindow = (globalThis as Record<string, unknown>).window;
-  (globalThis as Record<string, unknown>).window = globalThis;
+  await withGlobalWindow(async () => {
+    try {
+      await initializeDemi({
+        knowledgeData: {
+          qaData: [{ id: 'bundled-sig-a', keywords: ['alpha'], answer: 'Alpha answer.' }],
+        },
+        baseDataSignature: 'sig-v1',
+        searchClient: createStubSearchClient() as any,
+      });
 
-  try {
-    await initializeDemi({
-      knowledgeData: {
-        qaData: [{ id: 'bundled-sig-a', keywords: ['alpha'], answer: 'Alpha answer.' }],
-      },
-      baseDataSignature: 'sig-v1',
-      searchClient: createStubSearchClient() as any,
-    });
+      assert.equal(await getKnowledgeMetadata('bundled-signature'), 'sig-v1');
+      const firstPass = await getKnowledgeRecordsByIds(['bundled-sig-a'], { source: 'bundled' });
+      assert.equal(firstPass.length, 1);
 
-    assert.equal(await getKnowledgeMetadata('bundled-signature'), 'sig-v1');
-    const firstPass = await getKnowledgeRecordsByIds(['bundled-sig-a'], { source: 'bundled' });
-    assert.equal(firstPass.length, 1);
+      // Same signature skips replaceKnowledgeSource('bundled', ...)
+      await initializeDemi({
+        knowledgeData: {
+          qaData: [{ id: 'bundled-sig-b', keywords: ['beta'], answer: 'Beta answer.' }],
+        },
+        baseDataSignature: 'sig-v1',
+        searchClient: createStubSearchClient() as any,
+      });
+      const skippedPassA = await getKnowledgeRecordsByIds(['bundled-sig-a'], { source: 'bundled' });
+      const skippedPassB = await getKnowledgeRecordsByIds(['bundled-sig-b'], { source: 'bundled' });
+      assert.equal(skippedPassA.length, 1);
+      assert.equal(skippedPassB.length, 0);
 
-    // Same signature skips replaceKnowledgeSource('bundled', ...)
-    await initializeDemi({
-      knowledgeData: {
-        qaData: [{ id: 'bundled-sig-b', keywords: ['beta'], answer: 'Beta answer.' }],
-      },
-      baseDataSignature: 'sig-v1',
-      searchClient: createStubSearchClient() as any,
-    });
-    const skippedPassA = await getKnowledgeRecordsByIds(['bundled-sig-a'], { source: 'bundled' });
-    const skippedPassB = await getKnowledgeRecordsByIds(['bundled-sig-b'], { source: 'bundled' });
-    assert.equal(skippedPassA.length, 1);
-    assert.equal(skippedPassB.length, 0);
-
-    // Changed signature re-syncs bundled source and updates bundled-signature metadata
-    await initializeDemi({
-      knowledgeData: {
-        qaData: [{ id: 'bundled-sig-b', keywords: ['beta'], answer: 'Beta answer.' }],
-      },
-      baseDataSignature: 'sig-v2',
-      searchClient: createStubSearchClient() as any,
-    });
-    assert.equal(await getKnowledgeMetadata('bundled-signature'), 'sig-v2');
-    const updatedPassA = await getKnowledgeRecordsByIds(['bundled-sig-a'], { source: 'bundled' });
-    const updatedPassB = await getKnowledgeRecordsByIds(['bundled-sig-b'], { source: 'bundled' });
-    assert.equal(updatedPassA.length, 0);
-    assert.equal(updatedPassB.length, 1);
-  } finally {
-    await deleteKnowledgeDatabase();
-    if (previousWindow === undefined) {
-      delete (globalThis as Record<string, unknown>).window;
-    } else {
-      (globalThis as Record<string, unknown>).window = previousWindow;
+      // Changed signature re-syncs bundled source and updates bundled-signature metadata
+      await initializeDemi({
+        knowledgeData: {
+          qaData: [{ id: 'bundled-sig-b', keywords: ['beta'], answer: 'Beta answer.' }],
+        },
+        baseDataSignature: 'sig-v2',
+        searchClient: createStubSearchClient() as any,
+      });
+      assert.equal(await getKnowledgeMetadata('bundled-signature'), 'sig-v2');
+      const updatedPassA = await getKnowledgeRecordsByIds(['bundled-sig-a'], { source: 'bundled' });
+      const updatedPassB = await getKnowledgeRecordsByIds(['bundled-sig-b'], { source: 'bundled' });
+      assert.equal(updatedPassA.length, 0);
+      assert.equal(updatedPassB.length, 1);
+    } finally {
+      await deleteKnowledgeDatabase();
     }
-  }
+  });
 });
 
 test('initializeDemi propagates TimeoutError from optional embedding-metadata step', async () => {
   await deleteKnowledgeDatabase();
-  const previousWindow = (globalThis as Record<string, unknown>).window;
-  (globalThis as Record<string, unknown>).window = globalThis;
   const originalGet = IDBObjectStore.prototype.get;
   let pendingTimer: ReturnType<typeof setTimeout> | null = null;
   let stalledOnce = false;
@@ -358,26 +469,23 @@ test('initializeDemi propagates TimeoutError from optional embedding-metadata st
     return request;
   };
 
-  try {
-    await assert.rejects(
-      initializeDemi({
-        knowledgeData: { qaData: [] },
-        baseDataSignature: 'timeout-sig',
-        searchClient: createStubSearchClient() as any,
-        timeoutMs: 15,
-      }),
-      (error: Error) => error.name === 'TimeoutError',
-    );
-  } finally {
-    if (pendingTimer) clearTimeout(pendingTimer);
-    IDBObjectStore.prototype.get = originalGet;
-    await deleteKnowledgeDatabase();
-    if (previousWindow === undefined) {
-      delete (globalThis as Record<string, unknown>).window;
-    } else {
-      (globalThis as Record<string, unknown>).window = previousWindow;
+  await withGlobalWindow(async () => {
+    try {
+      await assert.rejects(
+        initializeDemi({
+          knowledgeData: { qaData: [] },
+          baseDataSignature: 'timeout-sig',
+          searchClient: createStubSearchClient() as any,
+          timeoutMs: 15,
+        }),
+        (error: Error) => error.name === 'TimeoutError',
+      );
+    } finally {
+      if (pendingTimer) clearTimeout(pendingTimer);
+      IDBObjectStore.prototype.get = originalGet;
+      await deleteKnowledgeDatabase();
     }
-  }
+  });
 });
 
 describe("build-knowledge-pack.test.mjs", () => {
@@ -2430,17 +2538,13 @@ beforeEach(async () => {
 });
 
 test('initializeDemi purges deprecated localStorage keys without importing them into Generation IndexedDB', async () => {
-  const previousWindow = (globalThis as Record<string, unknown>).window;
-  const previousLocalStorage = (globalThis as Record<string, unknown>).localStorage;
   const storage = new MemoryStorage();
   storage.setItem(CUSTOM_KNOWLEDGE_KEY, JSON.stringify([{ id: 'legacy-c', keywords: ['old'], answer: 'Old' }]));
   storage.setItem(CUSTOM_KNOWLEDGE_BASE_KEY, 'legacy-sig');
   storage.setItem(LEARNED_KEY, JSON.stringify([{ id: 'legacy-l', question: 'Old?', answer: 'Old.' }]));
   saveChatHistory([{ id: 'keep-chat', sender: 'user', text: 'Giữ lại', time: '10:00' }], storage);
-  (globalThis as Record<string, unknown>).localStorage = storage;
-  (globalThis as Record<string, unknown>).window = globalThis;
 
-  try {
+  await withGlobalWindow(async () => {
     const result = await initializeDemi({
       knowledgeData: {
         qaData: [{ id: 'bundled-init-1', keywords: ['khởi tạo'], answer: 'Nội dung khởi tạo.' }],
@@ -2456,18 +2560,7 @@ test('initializeDemi purges deprecated localStorage keys without importing them 
     assert.equal(storage.getItem(CUSTOM_KNOWLEDGE_BASE_KEY), null);
     assert.equal(storage.getItem(LEARNED_KEY), null);
     assert.equal(loadChatHistory(storage).length, 1);
-  } finally {
-    if (previousWindow === undefined) {
-      delete (globalThis as Record<string, unknown>).window;
-    } else {
-      (globalThis as Record<string, unknown>).window = previousWindow;
-    }
-    if (previousLocalStorage === undefined) {
-      delete (globalThis as Record<string, unknown>).localStorage;
-    } else {
-      (globalThis as Record<string, unknown>).localStorage = previousLocalStorage;
-    }
-  }
+  }, { localStorage: storage });
 });
 
 test('replaceAllLearnedKnowledge rejects duplicate IDs atomically without corrupting active records', async () => {
@@ -2727,12 +2820,9 @@ test('aborting one operation terminates the worker and rejects all pending reque
 });
 
 describe("chatStorage.test.ts", () => {
-function createMemoryStorage() {
-  return new MemoryStorage();
-}
 
 test('saveChatHistory and loadChatHistory persist messages and reset isStreaming', () => {
-  const storage = createMemoryStorage();
+  const storage = new MemoryStorage();
   const messages = [
     { id: 'u1', sender: 'user', text: 'What is recursion?', time: '10:00' },
     {
@@ -2753,7 +2843,7 @@ test('saveChatHistory and loadChatHistory persist messages and reset isStreaming
 });
 
 test('loadChatHistory handles corrupted or non-array data safely', () => {
-  const storage = createMemoryStorage();
+  const storage = new MemoryStorage();
   storage.setItem(CHAT_STORAGE_KEY, '{broken-json');
   assert.deepEqual(loadChatHistory(storage), []);
 
@@ -2762,7 +2852,7 @@ test('loadChatHistory handles corrupted or non-array data safely', () => {
 });
 
 test('clearChatHistory removes saved conversation from storage', () => {
-  const storage = createMemoryStorage();
+  const storage = new MemoryStorage();
   saveChatHistory(
     [{ id: 'u1', sender: 'user', text: 'Xin chào', time: '09:30' }],
     storage
@@ -2788,7 +2878,7 @@ test('knowledge export entries can be imported and merged by id', () => {
 });
 
 test('malformed saved chat history is not overwritten during initialization', () => {
-  const storage = createMemoryStorage();
+  const storage = new MemoryStorage();
   storage.setItem(CHAT_STORAGE_KEY, 'not json');
 
   assert.deepEqual(loadChatHistory(storage), []);
@@ -2873,7 +2963,7 @@ test('knowledge import rejects malformed or unsafe entries', () => {
 });
 
 test('unknown questions persist without duplicates and clear cleanly', () => {
-  const storage = createMemoryStorage();
+  const storage = new MemoryStorage();
   assert.equal(recordUnknownQuestion('Câu hỏi chưa biết?', storage), true);
   assert.equal(recordUnknownQuestion('Câu hỏi chưa biết?', storage), true);
   assert.equal(loadUnknownQuestions(storage).length, 1);
@@ -2979,7 +3069,7 @@ test('knowledge export resolution metadata verifies cross-device content and rej
 });
 
 test('learning snapshots can restore unknown and history data', () => {
-  const storage = createMemoryStorage();
+  const storage = new MemoryStorage();
   recordUnknownQuestion('Câu chưa biết?', storage);
   recordLearningHistory({ action: 'learn', question: 'Câu hỏi?' }, storage);
   const snapshot = createLearningSnapshot(storage);
@@ -2991,7 +3081,7 @@ test('learning snapshots can restore unknown and history data', () => {
 });
 
 test('malformed localStorage values are handled safely', () => {
-  const storage = createMemoryStorage();
+  const storage = new MemoryStorage();
   storage.setItem(UNKNOWN_QUESTIONS_KEY, '{}');
   storage.setItem('custom_learning_history', '{}');
   assert.deepEqual(loadUnknownQuestions(storage), []);
@@ -3056,7 +3146,7 @@ test('choosing a learned answer preserves the original knowledge entry', () => {
 });
 
 test('rejects learned backup entries that are not approved', () => {
-  const storage = createMemoryStorage();
+  const storage = new MemoryStorage();
   const warnings: string[] = [];
   const backup = createFullBackup(demiKnowledgeData, storage, {
     [LEARNED_KEY]: [{
@@ -3101,7 +3191,7 @@ test('rejects malformed legal source URLs and effective dates on JSON import', (
 });
 
 test('learning settings persist the lifetime learning counter and protect malformed data', () => {
-  const storage = createMemoryStorage();
+  const storage = new MemoryStorage();
   assert.equal(saveLearningSettings({ learningCount: 7 }, storage), true);
   assert.deepEqual(loadLearningSettings(storage), { learningCount: 7 });
 
@@ -3140,7 +3230,7 @@ test('source JSON root, QA extensions and original record fields survive parsing
 });
 
 test('chat history preserves original unknown-question metadata after reload', () => {
-  const storage = createMemoryStorage();
+  const storage = new MemoryStorage();
   const message = {
     id: 'unknown-1',
     sender: 'bot',
@@ -3186,7 +3276,7 @@ test('export keeps the original entry and its fields when accepting a learned co
 });
 
 test('snapshot restore rolls back earlier writes when a later localStorage write fails', () => {
-  const backing = createMemoryStorage();
+  const backing = new MemoryStorage();
   backing.setItem(UNKNOWN_QUESTIONS_KEY, JSON.stringify([{ question: 'Old unknown' }]));
   backing.setItem('custom_learning_history', JSON.stringify([{ action: 'old' }]));
 
@@ -3214,7 +3304,7 @@ test('snapshot restore rolls back earlier writes when a later localStorage write
 });
 
 test('delete one learning history entry without changing unknown data', () => {
-  const storage = createMemoryStorage();
+  const storage = new MemoryStorage();
   recordUnknownQuestion('Câu chưa biết?', storage);
   recordLearningHistory({ action: 'learn', question: 'Mục một' }, storage);
   recordLearningHistory({ action: 'edit', question: 'Mục hai' }, storage);
@@ -3227,7 +3317,7 @@ test('delete one learning history entry without changing unknown data', () => {
 });
 
 test('clear all learning history while preserving unknown data', () => {
-  const storage = createMemoryStorage();
+  const storage = new MemoryStorage();
   recordUnknownQuestion('Câu chưa biết?', storage);
   recordLearningHistory({ action: 'learn', question: 'Mục một' }, storage);
 
@@ -3237,7 +3327,7 @@ test('clear all learning history while preserving unknown data', () => {
 });
 
 test('clearing unknown questions preserves prior history so the clear action can be undone', () => {
-  const storage = createMemoryStorage();
+  const storage = new MemoryStorage();
   recordUnknownQuestion('Question?', storage);
   recordLearningHistory({ action: 'learn', question: 'Question?' }, storage);
   const before = createLearningSnapshot(storage);
@@ -3250,7 +3340,7 @@ test('clearing unknown questions preserves prior history so the clear action can
 });
 
 test('full backup exports portable JSON from overrides and restores active storage while purging deprecated mirrors', () => {
-  const storage = createMemoryStorage();
+  const storage = new MemoryStorage();
   const learned = [{
     id: 'learned-backup',
     question: 'Câu hỏi được dạy?',
@@ -3296,7 +3386,7 @@ test('full backup exports portable JSON from overrides and restores active stora
 });
 
 test('full backup reads schema v1 and defaults missing knowledge history safely', () => {
-  const backup = createFullBackup(demiKnowledgeData, createMemoryStorage());
+  const backup = createFullBackup(demiKnowledgeData, new MemoryStorage());
   const parsedV1 = parseFullBackup(JSON.stringify({ ...backup, schemaVersion: 1, knowledgeHistory: undefined }));
   assert.equal(parsedV1.schemaVersion, 2);
   assert.deepEqual(parsedV1.knowledgeHistory, { versions: [], reviews: [] });
@@ -3324,7 +3414,7 @@ test('full backup validates and round-trips version and review history', () => {
       createdAt: new Date().toISOString(),
     }],
   };
-  const backup = createFullBackup(demiKnowledgeData, createMemoryStorage(), {}, history);
+  const backup = createFullBackup(demiKnowledgeData, new MemoryStorage(), {}, history);
   assert.deepEqual(parseFullBackup(JSON.stringify(backup)).knowledgeHistory, history);
   assert.throws(() => parseFullBackup(JSON.stringify({
     ...backup,
@@ -3333,7 +3423,7 @@ test('full backup validates and round-trips version and review history', () => {
 });
 
 test('full backup uses authoritative IndexedDB overrides and ignores stale or malformed deprecated localStorage mirrors', () => {
-  const storage = createMemoryStorage();
+  const storage = new MemoryStorage();
   storage.setItem(CUSTOM_KNOWLEDGE_KEY, '{broken-custom-mirror');
   storage.setItem(LEARNED_KEY, '{broken-learned-mirror');
 
@@ -3367,7 +3457,7 @@ test('full backup uses authoritative IndexedDB overrides and ignores stale or ma
 });
 
 test('full backup rejects unknown schema versions and malformed storage without writing', () => {
-  const storage = createMemoryStorage();
+  const storage = new MemoryStorage();
   const backup = createFullBackup(demiKnowledgeData, storage);
   assert.throws(
     () => parseFullBackup(JSON.stringify({ ...backup, schemaVersion: 999 })),
@@ -3384,10 +3474,10 @@ test('full backup rejects unknown schema versions and malformed storage without 
 });
 
 test('full backup restore rolls back all earlier storage writes on quota failure', () => {
-  const backing = createMemoryStorage();
+  const backing = new MemoryStorage();
   saveChatHistory([{ id: 'old-chat', sender: 'user', text: 'Cũ', time: '08:00' }], backing);
   saveLearningSettings({ learningCount: 2 }, backing);
-  const backupStorage = createMemoryStorage();
+  const backupStorage = new MemoryStorage();
   saveChatHistory([{ id: 'new-chat', sender: 'user', text: 'Mới', time: '09:00' }], backupStorage);
   saveLearningSettings({ learningCount: 99 }, backupStorage);
   const backup = createFullBackup(demiKnowledgeData, backupStorage);
@@ -3409,7 +3499,7 @@ test('full backup restore rolls back all earlier storage writes on quota failure
 });
 
 test('full backup validation no longer truncates learned/custom data at 1000/500 entries', () => {
-  const storage = createMemoryStorage();
+  const storage = new MemoryStorage();
   const learned = Array.from({ length: 1001 }, (_, index) => ({
     id: `learned-${index}`,
     question: `Câu hỏi learned ${index}?`,
@@ -3435,7 +3525,7 @@ test('full backup validation no longer truncates learned/custom data at 1000/500
 
 test('full backup preserves demi_atgt_custom_knowledge_base_v1 override formats cleanly while ignoring deprecated localStorage', () => {
   const baseSignature = JSON.stringify(demiKnowledgeData);
-  const storage = createMemoryStorage();
+  const storage = new MemoryStorage();
   storage.setItem(CUSTOM_KNOWLEDGE_BASE_KEY, 'ignored-stale-local-storage');
 
   // 1. Default backup export does not read deprecated CUSTOM_KNOWLEDGE_BASE_KEY from localStorage
@@ -3469,7 +3559,7 @@ test('full backup preserves demi_atgt_custom_knowledge_base_v1 override formats 
   // 4. Object override / legacy parsed object is normalized to canonical JSON string with warning
   //    without mutating underlying storage (pure export).
   const warningsFromObject: string[] = [];
-  const untouchedStorage = createMemoryStorage();
+  const untouchedStorage = new MemoryStorage();
   untouchedStorage.setItem(CUSTOM_KNOWLEDGE_BASE_KEY, 'raw-preserved-value');
   untouchedStorage.setItem(UNKNOWN_QUESTIONS_KEY, '{broken-legacy-json');
   const setItemCalls: string[] = [];
@@ -3507,7 +3597,7 @@ test('full backup preserves demi_atgt_custom_knowledge_base_v1 override formats 
 });
 
 test('full backup normalizes legacy fields and filters corrupted records with warnings while keeping import strict', async () => {
-  const storage = createMemoryStorage();
+  const storage = new MemoryStorage();
   storage.setItem(CUSTOM_KNOWLEDGE_BASE_KEY, JSON.stringify(demiKnowledgeData));
   storage.setItem(CHAT_STORAGE_KEY, JSON.stringify([
     { id: 'ok-1', sender: 'user', text: 'Xin chào', time: '09:00' },
@@ -3611,7 +3701,7 @@ test('full backup normalizes legacy fields and filters corrupted records with wa
 
 test('exportFullBackup exports custom/learned from Generation IndexedDB while ignoring deprecated localStorage mirrors', async () => {
   await deleteKnowledgeDatabase();
-  const backing = createMemoryStorage();
+  const backing = new MemoryStorage();
   backing.setItem(CUSTOM_KNOWLEDGE_BASE_KEY, 'ignored-deprecated-signature');
   backing.setItem(CUSTOM_KNOWLEDGE_KEY, JSON.stringify([{
     id: 'ls-custom-ignored',
@@ -3670,7 +3760,7 @@ test('exportFullBackup exports custom/learned from Generation IndexedDB while ig
 });
 
 test('full backup filters corrupted records inside storageOverrides for demi_atgt_custom_knowledge_base_v1', () => {
-  const storage = createMemoryStorage();
+  const storage = new MemoryStorage();
 
   // 1. Raw JSON snapshot override with corrupted qaData, suggestedQuestions, and legalSources records
   const rawCorruptedSnapshot = JSON.stringify({
@@ -3828,17 +3918,7 @@ test('returns the exact compound key for record-scoped cleanup', () => {
 });
 
 test('creates generation-scoped stores and record cleanup indexes in IndexedDB', async () => {
-  const databaseName = `demi-generation-schema-${Date.now()}-${Math.random()}`;
-  const request = indexedDB.open(databaseName, 1);
-  request.onupgradeneeded = () => {
-    createGenerationStores({
-      database: request.result,
-      transaction: request.transaction,
-    });
-  };
-  const database = await requestResult(request);
-
-  try {
+  await withGenerationTestDatabase('demi-generation-schema', async (database) => {
     assert.deepEqual(
       [...database.objectStoreNames].sort(),
       Object.values(GENERATION_STORE_NAMES).sort()
@@ -3877,15 +3957,7 @@ test('creates generation-scoped stores and record cleanup indexes in IndexedDB',
     await transactionResult(verify);
     assert.equal(postings.length, 1);
     assert.deepEqual(postings[0].key, ['g-active', 'hello', 'learned', 'record-1']);
-  } finally {
-    database.close();
-    await new Promise((resolve, reject) => {
-      const deletion = indexedDB.deleteDatabase(databaseName);
-      deletion.onsuccess = resolve;
-      deletion.onerror = () => reject(deletion.error);
-      deletion.onblocked = () => reject(new Error('Generation schema test database deletion was blocked.'));
-    });
-  }
+  });
 });
 
 test('rejects an incompatible pre-existing generation store instead of silently using it', async () => {
@@ -3915,28 +3987,12 @@ test('rejects an incompatible pre-existing generation store instead of silently 
     };
   });
 
-  await new Promise((resolve, reject) => {
-    const deletion = indexedDB.deleteDatabase(databaseName);
-    deletion.onsuccess = resolve;
-    deletion.onerror = () => reject(deletion.error);
-    deletion.onblocked = () => reject(new Error('Invalid schema test database deletion was blocked.'));
-  });
+  await deleteTestDatabase(databaseName, 'Invalid schema test database deletion was blocked.');
 });
 
 test('generation lifecycle activates, rolls back, and deletes only inactive generations', async () => {
-  const databaseName = `demi-generation-lifecycle-${Date.now()}-${Math.random()}`;
-  const request = indexedDB.open(databaseName, 1);
-  request.onupgradeneeded = () => {
-    request.result.createObjectStore('metadata', { keyPath: 'key' });
-    createGenerationStores({
-      database: request.result,
-      transaction: request.transaction,
-    });
-  };
-  const database = await requestResult(request);
-  const lifecycle = new GenerationLifecycleManager(database, { batchSize: 2 });
-
-  try {
+  await withGenerationTestDatabase('demi-generation-lifecycle', async (database) => {
+    const lifecycle = new GenerationLifecycleManager(database, { batchSize: 2 });
     await lifecycle.createGeneration({ generationId: 'g1' });
     const first = new GenerationKnowledgeRepository(database, 'g1');
     await first.setKnowledgeMetadata('generation-test-metadata', { ready: true, count: 1 });
@@ -4043,28 +4099,12 @@ test('generation lifecycle activates, rolls back, and deletes only inactive gene
     assert.equal(await lifecycle.getManifest('g2'), null);
     assert.equal(await first.countRecords('learned'), 1);
     assert.equal(await lifecycle.deleteGeneration('g1').then(() => false, () => true), true);
-  } finally {
-    database.close();
-    await new Promise((resolve, reject) => {
-      const deletion = indexedDB.deleteDatabase(databaseName);
-      deletion.onsuccess = resolve;
-      deletion.onerror = () => reject(deletion.error);
-      deletion.onblocked = () => reject(new Error('Generation lifecycle test database deletion was blocked.'));
-    });
-  }
+  }, { withMetadata: true });
 });
 
 test('ready generations reject repository mutations until activation', async () => {
-  const databaseName = `demi-generation-ready-freeze-${Date.now()}-${Math.random()}`;
-  const request = indexedDB.open(databaseName, 1);
-  request.onupgradeneeded = () => createGenerationStores({
-    database: request.result,
-    transaction: request.transaction,
-  });
-  const database = await requestResult(request);
-  const lifecycle = new GenerationLifecycleManager(database);
-
-  try {
+  await withGenerationTestDatabase('demi-generation-ready-freeze', async (database) => {
+    const lifecycle = new GenerationLifecycleManager(database);
     await lifecycle.createGeneration({ generationId: 'frozen-generation' });
     const repository = new GenerationKnowledgeRepository(database, 'frozen-generation');
     await repository.putRecords([{
@@ -4107,29 +4147,13 @@ test('ready generations reject repository mutations until activation', async () 
     await assert.rejects(repository.deleteRecord('learned', 'snapshot-record'));
     assert.equal(await repository.countRecords('learned'), 1);
     assert.equal(await repository.getRecord('learned', 'late-write'), null);
-  } finally {
-    database.close();
-    await new Promise((resolve, reject) => {
-      const deletion = indexedDB.deleteDatabase(databaseName);
-      deletion.onsuccess = resolve;
-      deletion.onerror = () => reject(deletion.error);
-      deletion.onblocked = () => reject(new Error('Ready-generation test database deletion was blocked.'));
-    });
-  }
+  });
 });
 
 test('generation checksum mismatch freezes writes and can be safely revalidated', async () => {
-  const databaseName = `demi-generation-checksum-${Date.now()}-${Math.random()}`;
-  const request = indexedDB.open(databaseName, 1);
-  request.onupgradeneeded = () => createGenerationStores({
-    database: request.result,
-    transaction: request.transaction,
-  });
-  const database = await requestResult(request);
-  const lifecycle = new GenerationLifecycleManager(database);
-  const generationId = 'checksum-generation';
-
-  try {
+  await withGenerationTestDatabase('demi-generation-checksum', async (database) => {
+    const lifecycle = new GenerationLifecycleManager(database);
+    const generationId = 'checksum-generation';
     await lifecycle.createGeneration({ generationId });
     const repository = new GenerationKnowledgeRepository(database, generationId);
     await repository.putRecords([{
@@ -4163,15 +4187,7 @@ test('generation checksum mismatch freezes writes and can be safely revalidated'
     assert.equal(ready.state, 'ready');
     assert.match(ready.checksum, /^[a-f0-9]{64}$/);
     assert.equal(await repository.getRecord('learned', 'late-checksum-write'), null);
-  } finally {
-    database.close();
-    await new Promise((resolve, reject) => {
-      const deletion = indexedDB.deleteDatabase(databaseName);
-      deletion.onsuccess = resolve;
-      deletion.onerror = () => reject(deletion.error);
-      deletion.onblocked = () => reject(new Error('Generation checksum test database deletion was blocked.'));
-    });
-  }
+  });
 });
 
 test('generation normalization preserves already-qualified legacy pack IDs', () => {
@@ -4185,18 +4201,9 @@ test('generation normalization preserves already-qualified legacy pack IDs', () 
 });
 
 test('Generation lifecycle verifies checksums, detects record tampering, and promotes cleanly with write barrier', async () => {
-  const databaseName = `demi-generation-lifecycle-checksum-${Date.now()}-${Math.random()}`;
-  const request = indexedDB.open(databaseName, 1);
-  request.onupgradeneeded = () => {
-    const database = request.result;
-    database.createObjectStore('metadata', { keyPath: 'key' });
-    createGenerationStores({ database, transaction: request.transaction });
-  };
-  const database = await requestResult(request);
-  const lifecycle = new GenerationLifecycleManager(database, { batchSize: 1 });
-  const generationId = 'gen-checksum-test';
-
-  try {
+  await withGenerationTestDatabase('demi-generation-lifecycle-checksum', async (database) => {
+    const lifecycle = new GenerationLifecycleManager(database, { batchSize: 1 });
+    const generationId = 'gen-checksum-test';
     await lifecycle.createGeneration({ generationId, reason: 'test-build' });
     const repo = new GenerationKnowledgeRepository(database, generationId);
     await repo.putRecords([
@@ -4244,29 +4251,11 @@ test('Generation lifecycle verifies checksums, detects record tampering, and pro
     const corruptedHealth = await lifecycle.verifyGenerationIntegrity(generationId, { verifyChecksum: true });
     assert.equal(corruptedHealth.ok, false);
     assert.match(corruptedHealth.reason || '', /checksum_mismatch/i);
-  } finally {
-    database.close();
-    await new Promise((resolve, reject) => {
-      const deletion = indexedDB.deleteDatabase(databaseName);
-      deletion.onsuccess = resolve;
-      deletion.onerror = () => reject(deletion.error);
-      deletion.onblocked = () => reject(new Error('Generation lifecycle test database deletion was blocked.'));
-    });
-  }
+  }, { withMetadata: true });
 });
 
 test('generation repository atomically replaces and deletes generation-scoped postings', async () => {
-  const databaseName = `demi-generation-repository-${Date.now()}-${Math.random()}`;
-  const request = indexedDB.open(databaseName, 1);
-  request.onupgradeneeded = () => {
-    createGenerationStores({
-      database: request.result,
-      transaction: request.transaction,
-    });
-  };
-  const database = await requestResult(request);
-
-  try {
+  await withGenerationTestDatabase('demi-generation-repository', async (database) => {
     const first = new GenerationKnowledgeRepository(database, 'generation-1');
     const second = new GenerationKnowledgeRepository(database, 'generation-2');
     await first.putRecords([{
@@ -4360,29 +4349,11 @@ test('generation repository atomically replaces and deletes generation-scoped po
     );
     assert.equal((await first.searchByToken('hello')).length, 0);
     assert.equal((await second.searchByToken('hello')).length, 1);
-  } finally {
-    database.close();
-    await new Promise<void>((resolve, reject) => {
-      const deletion = indexedDB.deleteDatabase(databaseName);
-      deletion.onsuccess = () => resolve();
-      deletion.onerror = () => reject(deletion.error);
-      deletion.onblocked = () => reject(new Error('Generation repository test database deletion was blocked.'));
-    });
-  }
+  });
 });
 
 test('generation hybrid search merges lexical and vector candidates without duplicates', async () => {
-  const databaseName = `demi-generation-hybrid-search-${Date.now()}-${Math.random()}`;
-  const request = indexedDB.open(databaseName, 1);
-  request.onupgradeneeded = () => {
-    request.result.createObjectStore('metadata', { keyPath: 'key' });
-    createGenerationStores({
-      database: request.result,
-      transaction: request.transaction,
-    });
-  };
-  const database = await requestResult(request);
-  try {
+  await withGenerationTestDatabase('demi-generation-hybrid-search', async (database) => {
     const repository = new GenerationKnowledgeRepository(database, 'hybrid-search-g1');
     await repository.setKnowledgeMetadata('pretrained-embedding-v1', { ready: false });
     assert.equal(await repository.searchPretrainedKnowledgeVectors('hello world'), null);
@@ -4411,26 +4382,11 @@ test('generation hybrid search merges lexical and vector candidates without dupl
       await repository.searchHybridCandidates('hello world', { source: 'custom' }),
       [],
     );
-  } finally {
-    database.close();
-    await new Promise<void>((resolve, reject) => {
-      const deletion = indexedDB.deleteDatabase(databaseName);
-      deletion.onsuccess = () => resolve();
-      deletion.onerror = () => reject(deletion.error);
-      deletion.onblocked = () => reject(new Error('Generation hybrid search test database deletion was blocked.'));
-    });
-  }
+  }, { withMetadata: true });
 });
 
 test('generation pretrained vector search ranks quantized embeddings by source and score', async () => {
-  const databaseName = `demi-generation-pretrained-search-${Date.now()}-${Math.random()}`;
-  const request = indexedDB.open(databaseName, 1);
-  request.onupgradeneeded = () => createGenerationStores({
-    database: request.result,
-    transaction: request.transaction,
-  });
-  const database = await requestResult(request);
-  try {
+  await withGenerationTestDatabase('demi-generation-pretrained-search', async (database) => {
     const repository = new GenerationKnowledgeRepository(database, 'pretrained-search-g1');
     const queryVector = new Float32Array(PRETRAINED_EMBEDDING_DIMENSIONS);
     queryVector[0] = 1;
@@ -4499,26 +4455,11 @@ test('generation pretrained vector search ranks quantized embeddings by source a
       repository.searchPretrainedVectors(new Float32Array(32)),
       /vector/i,
     );
-  } finally {
-    database.close();
-    await new Promise<void>((resolve, reject) => {
-      const deletion = indexedDB.deleteDatabase(databaseName);
-      deletion.onsuccess = () => resolve();
-      deletion.onerror = () => reject(deletion.error);
-      deletion.onblocked = () => reject(new Error('Generation pretrained search test database deletion was blocked.'));
-    });
-  }
+  });
 });
 
 test('generation offline vector search ranks indexed candidates and applies source and score filters', async () => {
-  const databaseName = `demi-generation-vector-search-${Date.now()}-${Math.random()}`;
-  const request = indexedDB.open(databaseName, 1);
-  request.onupgradeneeded = () => createGenerationStores({
-    database: request.result,
-    transaction: request.transaction,
-  });
-  const database = await requestResult(request);
-  try {
+  await withGenerationTestDatabase('demi-generation-vector-search', async (database) => {
     const repository = new GenerationKnowledgeRepository(database, 'vector-search-g1');
     const vectorKeys = getOfflineVectorKeys('hello world', 12);
     await repository.putRecords([
@@ -4580,26 +4521,11 @@ test('generation offline vector search ranks indexed candidates and applies sour
       /parameters/i,
     );
     assert.deepEqual(await repository.searchVectors('   '), []);
-  } finally {
-    database.close();
-    await new Promise<void>((resolve, reject) => {
-      const deletion = indexedDB.deleteDatabase(databaseName);
-      deletion.onsuccess = () => resolve();
-      deletion.onerror = () => reject(deletion.error);
-      deletion.onblocked = () => reject(new Error('Generation vector search test database deletion was blocked.'));
-    });
-  }
+  });
 });
 
 test('generation lexical candidate search preserves exact, alias, token, source, and approval ranking', async () => {
-  const databaseName = `demi-generation-search-candidates-${Date.now()}-${Math.random()}`;
-  const request = indexedDB.open(databaseName, 1);
-  request.onupgradeneeded = () => createGenerationStores({
-    database: request.result,
-    transaction: request.transaction,
-  });
-  const database = await requestResult(request);
-  try {
+  await withGenerationTestDatabase('demi-generation-search-candidates', async (database) => {
     const repository = new GenerationKnowledgeRepository(database, 'candidate-search-g1');
     await repository.putRecords([
       {
@@ -4665,26 +4591,11 @@ test('generation lexical candidate search preserves exact, alias, token, source,
       repository.searchCandidates('hello', { maxIndexedTerms: 13 }),
       /limits/i,
     );
-  } finally {
-    database.close();
-    await new Promise<void>((resolve, reject) => {
-      const deletion = indexedDB.deleteDatabase(databaseName);
-      deletion.onsuccess = () => resolve();
-      deletion.onerror = () => reject(deletion.error);
-      deletion.onblocked = () => reject(new Error('Generation candidate search test database deletion was blocked.'));
-    });
-  }
+  });
 });
 
 test('generation single-record writes atomically maintain version history and all postings', async () => {
-  const databaseName = `demi-generation-single-write-${Date.now()}-${Math.random()}`;
-  const request = indexedDB.open(databaseName, 1);
-  request.onupgradeneeded = () => createGenerationStores({
-    database: request.result,
-    transaction: request.transaction,
-  });
-  const database = await requestResult(request);
-  try {
+  await withGenerationTestDatabase('demi-generation-single-write', async (database) => {
     const repository = new GenerationKnowledgeRepository(database, 'single-write-g1');
     const first = await repository.putRecord({
       id: 'single-entry',
@@ -4727,26 +4638,11 @@ test('generation single-record writes atomically maintain version history and al
       updatedAt: '2026-01-03T00:00:00.000Z',
     });
     assert.equal((await repository.getVersions('learned', 'single-entry')).length, 2);
-  } finally {
-    database.close();
-    await new Promise<void>((resolve, reject) => {
-      const deletion = indexedDB.deleteDatabase(databaseName);
-      deletion.onsuccess = () => resolve();
-      deletion.onerror = () => reject(deletion.error);
-      deletion.onblocked = () => reject(new Error('Generation single-write test database deletion was blocked.'));
-    });
-  }
+  });
 });
 
 test('generation repository pins counts and paginated reads to one generation snapshot', async () => {
-  const databaseName = `demi-generation-pages-${Date.now()}-${Math.random()}`;
-  const request = indexedDB.open(databaseName, 1);
-  request.onupgradeneeded = () => createGenerationStores({
-    database: request.result,
-    transaction: request.transaction,
-  });
-  const database = await requestResult(request);
-  try {
+  await withGenerationTestDatabase('demi-generation-pages', async (database) => {
     const first = new GenerationKnowledgeRepository(database, 'page-g1');
     const second = new GenerationKnowledgeRepository(database, 'page-g2');
     await first.putRecords([
@@ -4796,26 +4692,11 @@ test('generation repository pins counts and paginated reads to one generation sn
     assert.equal(listed.total, 2);
     assert.equal(listed.hasMore, false);
     assert.equal(listed.generationId, 'page-g1');
-  } finally {
-    database.close();
-    await new Promise<void>((resolve, reject) => {
-      const deletion = indexedDB.deleteDatabase(databaseName);
-      deletion.onsuccess = () => resolve();
-      deletion.onerror = () => reject(deletion.error);
-      deletion.onblocked = () => reject(new Error('Generation paging test database deletion was blocked.'));
-    });
-  }
+  });
 });
 
 test('generation repository replaces sources and packs with atomic postings and version transitions', async () => {
-  const databaseName = `demi-generation-replacement-${Date.now()}-${Math.random()}`;
-  const request = indexedDB.open(databaseName, 1);
-  request.onupgradeneeded = () => createGenerationStores({
-    database: request.result,
-    transaction: request.transaction,
-  });
-  const database = await requestResult(request);
-  try {
+  await withGenerationTestDatabase('demi-generation-replacement', async (database) => {
     const repository = new GenerationKnowledgeRepository(database, 'replacement-g1');
     await repository.putRecords([
       { id: 'source-a', source: 'learned', question: 'oldalpha source', answer: 'old A', status: 'approved' },
@@ -4882,26 +4763,11 @@ test('generation repository replaces sources and packs with atomic postings and 
       .filter((version: { status?: string }) => version.status === 'active').length, 0);
     assert.equal((await repository.getVersions('pack', 'starter-pack:pack-unversioned')).length, 0);
     assert.equal((await repository.searchByToken('otherpack')).length, 1);
-  } finally {
-    database.close();
-    await new Promise<void>((resolve, reject) => {
-      const deletion = indexedDB.deleteDatabase(databaseName);
-      deletion.onsuccess = () => resolve();
-      deletion.onerror = () => reject(deletion.error);
-      deletion.onblocked = () => reject(new Error('Generation replacement test database deletion was blocked.'));
-    });
-  }
+  });
 });
 
 test('generation repository isolates version history and review proposals by generation', async () => {
-  const databaseName = `demi-generation-history-${Date.now()}-${Math.random()}`;
-  const request = indexedDB.open(databaseName, 1);
-  request.onupgradeneeded = () => createGenerationStores({
-    database: request.result,
-    transaction: request.transaction,
-  });
-  const database = await requestResult(request);
-  try {
+  await withGenerationTestDatabase('demi-generation-history', async (database) => {
     const first = new GenerationKnowledgeRepository(database, 'history-g1');
     const second = new GenerationKnowledgeRepository(database, 'history-g2');
     const version = {
@@ -4938,26 +4804,11 @@ test('generation repository isolates version history and review proposals by gen
       /Review proposal is not pending|aborted|abort/i,
     );
     await assert.rejects(first.putVersions([{ ...version, content: { answer: 'conflict' } }]));
-  } finally {
-    database.close();
-    await new Promise<void>((resolve, reject) => {
-      const deletion = indexedDB.deleteDatabase(databaseName);
-      deletion.onsuccess = () => resolve();
-      deletion.onerror = () => reject(deletion.error);
-      deletion.onblocked = () => reject(new Error('Generation history test database deletion was blocked.'));
-    });
-  }
+  });
 });
 
 test('generation repository pages and merges history without crossing generation boundaries', async () => {
-  const databaseName = `demi-generation-history-pages-${Date.now()}-${Math.random()}`;
-  const request = indexedDB.open(databaseName, 1);
-  request.onupgradeneeded = () => createGenerationStores({
-    database: request.result,
-    transaction: request.transaction,
-  });
-  const database = await requestResult(request);
-  try {
+  await withGenerationTestDatabase('demi-generation-history-pages', async (database) => {
     const first = new GenerationKnowledgeRepository(database, 'history-page-g1');
     const second = new GenerationKnowledgeRepository(database, 'history-page-g2');
     const versions = [
@@ -4998,26 +4849,11 @@ test('generation repository pages and merges history without crossing generation
     await assert.rejects(first.mergeHistory({
       versions: [{ ...versions[0], content: { id: 'conflict' } }],
     }));
-  } finally {
-    database.close();
-    await new Promise<void>((resolve, reject) => {
-      const deletion = indexedDB.deleteDatabase(databaseName);
-      deletion.onsuccess = () => resolve();
-      deletion.onerror = () => reject(deletion.error);
-      deletion.onblocked = () => reject(new Error('Generation history paging test database deletion was blocked.'));
-    });
-  }
+  });
 });
 
 test('generation repository creates review proposals against the current record version', async () => {
-  const databaseName = `demi-generation-review-create-${Date.now()}-${Math.random()}`;
-  const request = indexedDB.open(databaseName, 1);
-  request.onupgradeneeded = () => createGenerationStores({
-    database: request.result,
-    transaction: request.transaction,
-  });
-  const database = await requestResult(request);
-  try {
+  await withGenerationTestDatabase('demi-generation-review-create', async (database) => {
     const repository = new GenerationKnowledgeRepository(database, 'review-create-g1');
     const current = {
       id: 'review-source',
@@ -5056,26 +4892,11 @@ test('generation repository creates review proposals against the current record 
       proposedRecord: { question: 'x', answer: 'y' },
     }));
     assert.equal((await repository.getReviewProposals()).length, 1);
-  } finally {
-    database.close();
-    await new Promise<void>((resolve, reject) => {
-      const deletion = indexedDB.deleteDatabase(databaseName);
-      deletion.onsuccess = () => resolve();
-      deletion.onerror = () => reject(deletion.error);
-      deletion.onblocked = () => reject(new Error('Generation review creation test database deletion was blocked.'));
-    });
-  }
+  });
 });
 
 test('accepts a generation review proposal atomically across records, postings, versions, and review status', async () => {
-  const databaseName = `demi-generation-review-accept-${Date.now()}-${Math.random()}`;
-  const request = indexedDB.open(databaseName, 1);
-  request.onupgradeneeded = () => createGenerationStores({
-    database: request.result,
-    transaction: request.transaction,
-  });
-  const database = await requestResult(request);
-  try {
+  await withGenerationTestDatabase('demi-generation-review-accept', async (database) => {
     const repository = new GenerationKnowledgeRepository(database, 'review-accept-g1');
     const original = {
       id: 'reviewed-entry',
@@ -5158,27 +4979,13 @@ test('accepts a generation review proposal atomically across records, postings, 
       unchangedVersions.find((version: { status?: string }) => version.status === 'active').versionId,
       activeVersion.versionId,
     );
-  } finally {
-    database.close();
-    await new Promise<void>((resolve, reject) => {
-      const deletion = indexedDB.deleteDatabase(databaseName);
-      deletion.onsuccess = () => resolve();
-      deletion.onerror = () => reject(deletion.error);
-      deletion.onblocked = () => reject(new Error('Generation review acceptance test database deletion was blocked.'));
-    });
-  }
+  });
 });
 
 test('generation review acceptance rolls back record, postings, versions, and proposal on transaction abort', async () => {
-  const databaseName = `demi-generation-review-rollback-${Date.now()}-${Math.random()}`;
-  const request = indexedDB.open(databaseName, 1);
-  request.onupgradeneeded = () => createGenerationStores({
-    database: request.result,
-    transaction: request.transaction,
-  });
-  const database = await requestResult(request);
-  const cryptoDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
-  try {
+  await withGenerationTestDatabase('demi-generation-review-rollback', async (database) => {
+    const cryptoDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+    try {
     const repository = new GenerationKnowledgeRepository(database, 'review-rollback-g1');
     const original = {
       id: 'rollback-entry',
@@ -5232,28 +5039,15 @@ test('generation review acceptance rolls back record, postings, versions, and pr
     assert.equal(versions[0].status, 'active');
     assert.equal((await repository.getReviewProposals({ status: 'pending_review' })).length, 1);
     assert.equal((await repository.getReviewProposals({ status: 'accepted' })).length, 0);
-  } finally {
-    if (cryptoDescriptor) Object.defineProperty(globalThis, 'crypto', cryptoDescriptor);
-    else Reflect.deleteProperty(globalThis, 'crypto');
-    database.close();
-    await new Promise<void>((resolve, reject) => {
-      const deletion = indexedDB.deleteDatabase(databaseName);
-      deletion.onsuccess = () => resolve();
-      deletion.onerror = () => reject(deletion.error);
-      deletion.onblocked = () => reject(new Error('Generation review rollback test database deletion was blocked.'));
-    });
-  }
+    } finally {
+      if (cryptoDescriptor) Object.defineProperty(globalThis, 'crypto', cryptoDescriptor);
+      else Reflect.deleteProperty(globalThis, 'crypto');
+    }
+  });
 });
 
 test('marks a changed generation review proposal stale without mutating its record or postings', async () => {
-  const databaseName = `demi-generation-review-stale-${Date.now()}-${Math.random()}`;
-  const request = indexedDB.open(databaseName, 1);
-  request.onupgradeneeded = () => createGenerationStores({
-    database: request.result,
-    transaction: request.transaction,
-  });
-  const database = await requestResult(request);
-  try {
+  await withGenerationTestDatabase('demi-generation-review-stale', async (database) => {
     const repository = new GenerationKnowledgeRepository(database, 'review-stale-g1');
     const original = {
       id: 'stale-entry',
@@ -5288,43 +5082,18 @@ test('marks a changed generation review proposal stale without mutating its reco
     assert.equal((await repository.searchByToken('proposed')).length, 0);
     assert.equal((await repository.getReviewProposals({ status: 'stale' })).length, 1);
     assert.equal((await repository.getVersions('learned', original.id)).length, 0);
-  } finally {
-    database.close();
-    await new Promise<void>((resolve, reject) => {
-      const deletion = indexedDB.deleteDatabase(databaseName);
-      deletion.onsuccess = () => resolve();
-      deletion.onerror = () => reject(deletion.error);
-      deletion.onblocked = () => reject(new Error('Generation stale review test database deletion was blocked.'));
-    });
-  }
+  });
 });
 
 test('generation repository rejects duplicate identities within one write batch', async () => {
-  const databaseName = `demi-generation-duplicates-${Date.now()}-${Math.random()}`;
-  const request = indexedDB.open(databaseName, 1);
-  request.onupgradeneeded = () => {
-    createGenerationStores({
-      database: request.result,
-      transaction: request.transaction,
-    });
-  };
-  const database = await requestResult(request);
-  try {
+  await withGenerationTestDatabase('demi-generation-duplicates', async (database) => {
     const repository = new GenerationKnowledgeRepository(database, 'generation-1');
     await assert.rejects(repository.putRecords([
       { id: 'duplicate', source: 'learned', question: 'Duplicate one', answer: 'one' },
       { id: 'duplicate', source: 'learned', question: 'Duplicate two', answer: 'two' },
     ]), /Duplicate record identity/);
     assert.equal(await repository.getRecord('learned', 'duplicate'), null);
-  } finally {
-    database.close();
-    await new Promise<void>((resolve, reject) => {
-      const deletion = indexedDB.deleteDatabase(databaseName);
-      deletion.onsuccess = () => resolve();
-      deletion.onerror = () => reject(deletion.error);
-      deletion.onblocked = () => reject(new Error('Generation duplicate test database deletion was blocked.'));
-    });
-  }
+  });
 });
 
 // Lazy-loading checks share the main Node test suite to keep repository files lean.
@@ -5509,8 +5278,6 @@ describe('generation parity matrix across public database APIs', () => {
       }],
     });
 
-    const versionsLearned1 = await getKnowledgeVersions('learned', { source: 'learned' }).catch(() => []);
-    void versionsLearned1;
     const vTimeline = (await getKnowledgeVersions('learned-1', { source: 'learned' }))
       .map((v: Record<string, any>) => `${v.status}:${v.content.answer}`);
     const vPage = await getKnowledgeVersionPage({ limit: 20 });
@@ -5855,21 +5622,13 @@ describe('generation snapshot cutover, rollback, and recovery matrix', () => {
     await corruptDone;
 
     const fakeSearchClient = createStubSearchClient();
-    const previousWindow = (globalThis as Record<string, unknown>).window;
-    (globalThis as Record<string, unknown>).window = globalThis;
-    try {
+    await withGlobalWindow(async () => {
       await initializeDemi({
         knowledgeData: { qaData: [] },
         baseDataSignature: 'recovery-sig',
         searchClient: fakeSearchClient as any,
       });
-    } finally {
-      if (previousWindow === undefined) {
-        delete (globalThis as Record<string, unknown>).window;
-      } else {
-        (globalThis as Record<string, unknown>).window = previousWindow;
-      }
-    }
+    });
     const recoveredCutover = await getGenerationCutoverConfig();
     assert.equal(recoveredCutover.mode, 'generation');
     assert.equal(recoveredCutover.activeGenerationId, restoredG2.generationId);
@@ -6008,14 +5767,10 @@ test('cross-device Import/Export syncs user deleteOld choices, handles repeated 
   let exportReviewA: any = null;
 
   await withMockExportDownload(async ({ getLastJson }) => {
-    const controllerA = createKnowledgeController({
+    const controllerA = createTestKnowledgeController({
       knowledgeData: base,
       baseDataSignature: 'dev-sig',
-      searchClientRef: { current: null },
-      indexReadyRef: { current: false },
-      setIsDataLoading: () => {},
       setExportReview: (next: any) => { exportReviewA = next; },
-      setShowLearningManager: () => {},
       appendBotReply: (msg: string) => repliesA.push(msg),
       refreshLearnedKnowledge: async () => { refreshedOnA += 1; },
     });
@@ -6063,14 +5818,9 @@ test('cross-device Import/Export syncs user deleteOld choices, handles repeated 
 
     const repliesB: string[] = [];
     let refreshedOnB = 0;
-    const controllerB = createKnowledgeController({
+    const controllerB = createTestKnowledgeController({
       knowledgeData: base,
       baseDataSignature: 'dev-sig',
-      searchClientRef: { current: null },
-      indexReadyRef: { current: false },
-      setIsDataLoading: () => {},
-      setExportReview: () => {},
-      setShowLearningManager: () => {},
       appendBotReply: (msg: string) => repliesB.push(msg),
       refreshLearnedKnowledge: async () => { refreshedOnB += 1; },
     });
@@ -6109,34 +5859,11 @@ test('cross-device Import/Export syncs user deleteOld choices, handles repeated 
       ],
     );
 
-    const originalStoreDelete = IDBObjectStore.prototype.delete;
-    let failLearnedOnce = true;
-    IDBObjectStore.prototype.delete = function patchedDelete(key: any) {
-      if (
-        failLearnedOnce &&
-        this.name === GENERATION_STORE_NAMES.records &&
-        Array.isArray(key) &&
-        key[1] === 'learned'
-      ) {
-        failLearnedOnce = false;
-        const tx = this.transaction;
-        const result = originalStoreDelete.call(this, key);
-        tx.abort();
-        return result;
-      }
-      return originalStoreDelete.call(this, key);
-    };
-
-    try {
+    await withAbortOnRecordDelete('learned', 1, async () => {
       const rollbackReplies: string[] = [];
-      const controllerRollback = createKnowledgeController({
+      const controllerRollback = createTestKnowledgeController({
         knowledgeData: base,
         baseDataSignature: 'dev-sig',
-        searchClientRef: { current: null },
-        indexReadyRef: { current: false },
-        setIsDataLoading: () => {},
-        setExportReview: () => {},
-        setShowLearningManager: () => {},
         appendBotReply: (msg: string) => rollbackReplies.push(msg),
       });
       await controllerRollback.handleKnowledgeImport({
@@ -6150,9 +5877,7 @@ test('cross-device Import/Export syncs user deleteOld choices, handles repeated 
       assert.equal(rolledBackBundled.length, 1);
       const rolledBackLearned = await getAllLearnedKnowledge();
       assert.equal(rolledBackLearned.length, 1);
-    } finally {
-      IDBObjectStore.prototype.delete = originalStoreDelete;
-    }
+    });
 
     // Legacy JSON compatibility (file without demiResolution)
     const legacyJson = JSON.stringify({
@@ -6342,35 +6067,11 @@ test('applyResolutionMutations rolls back previously deleted bundled records if 
   );
   const exportedJson = JSON.stringify(exported);
 
-  const originalStoreDelete = IDBObjectStore.prototype.delete;
-  let bundledDeleteCount = 0;
-  IDBObjectStore.prototype.delete = function patchedDelete(key: any) {
-    if (
-      this.name === GENERATION_STORE_NAMES.records &&
-      Array.isArray(key) &&
-      key[1] === 'bundled'
-    ) {
-      bundledDeleteCount += 1;
-      if (bundledDeleteCount === 2) {
-        const tx = this.transaction;
-        const result = originalStoreDelete.call(this, key);
-        tx.abort();
-        return result;
-      }
-    }
-    return originalStoreDelete.call(this, key);
-  };
-
   const replies: string[] = [];
-  try {
-    const controller = createKnowledgeController({
+  await withAbortOnRecordDelete('bundled', 2, async () => {
+    const controller = createTestKnowledgeController({
       knowledgeData: base,
       baseDataSignature: 'rollback-sig',
-      searchClientRef: { current: null },
-      indexReadyRef: { current: false },
-      setIsDataLoading: () => {},
-      setExportReview: () => {},
-      setShowLearningManager: () => {},
       appendBotReply: (msg: string) => replies.push(msg),
     });
 
@@ -6380,9 +6081,7 @@ test('applyResolutionMutations rolls back previously deleted bundled records if 
         value: 'partial-bundled.json',
       },
     });
-  } finally {
-    IDBObjectStore.prototype.delete = originalStoreDelete;
-  }
+  });
 
   assert.match(replies.at(-1) || '', /Không nhập được dữ liệu/);
   const bundledAfter = await getKnowledgeRecordsByIds(['bundled-a', 'bundled-b'], { source: 'bundled' });
@@ -6418,6 +6117,7 @@ test('getKnowledgeBrowserPage filters across sources and categories with cursor 
   const trafficAll = await getKnowledgeBrowserPage({ source: 'all', categoryId: 'traffic', limit: 1 });
   assert.equal(trafficAll.records.length, 1);
   assert.equal(trafficAll.hasMore, true);
+  assert.equal(trafficAll.nextCursor, 'all:3:');
   assert.equal(matchesRecordCategory(trafficAll.records[0], 'traffic'), true);
 
   const page2 = await getKnowledgeBrowserPage({
@@ -6428,7 +6128,17 @@ test('getKnowledgeBrowserPage filters across sources and categories with cursor 
   });
   assert.equal(page2.records.length, 1);
   assert.equal(page2.hasMore, false);
+  assert.equal(page2.nextCursor, null);
   assert.notEqual(page2.records[0].id, trafficAll.records[0].id);
+
+  await assert.rejects(
+    () => getKnowledgeBrowserPage({ source: 'all', limit: 0 }),
+    RangeError,
+  );
+  await assert.rejects(
+    () => getKnowledgeBrowserPage({ source: 'all', limit: -2 }),
+    RangeError,
+  );
 
   const customProgramming = await getKnowledgeBrowserPage({ source: 'custom', categoryId: 'programming' });
   assert.equal(customProgramming.records.length, 1);
@@ -6488,10 +6198,6 @@ test('saveChatHistory and loadChatHistory preserve citation and generation speed
   assert.equal(citations.length, 1);
   assert.match(HELP_COMMAND_MESSAGE, /Ctrl\/Cmd \+ K/);
 });
-
-// Unused type/helper check references kept out of production runtime
-void discardStagedKnowledgeRestore;
-void LEGACY_KNOWLEDGE_WRITE_BARRIER_KEY;
 
 test('normalizes /learn and merged export keywords to 1..30 case-insensitive valid items and avoids repeated conflict titles', async () => {
   const longWords = Array.from({ length: 42 }, (_, idx) => `tuKhoa_${idx + 1}`).join(' ');
@@ -6589,15 +6295,10 @@ test('replace + deleteOld overwrites record keeping old ID in JSON and removes o
 
   await withMockExportDownload(async ({ getLastJson }) => {
     let exportReview: any = null;
-    const controllerA = createKnowledgeController({
+    const controllerA = createTestKnowledgeController({
       knowledgeData: base,
       baseDataSignature: 'replace-sig',
-      searchClientRef: { current: null },
-      indexReadyRef: { current: false },
-      setIsDataLoading: () => {},
       setExportReview: (next: any) => { exportReview = next; },
-      setShowLearningManager: () => {},
-      appendBotReply: () => {},
     });
 
     await controllerA.exportKnowledge();
@@ -6637,15 +6338,9 @@ test('replace + deleteOld overwrites record keeping old ID in JSON and removes o
       ],
     });
 
-    const controllerB = createKnowledgeController({
+    const controllerB = createTestKnowledgeController({
       knowledgeData: base,
       baseDataSignature: 'replace-sig',
-      searchClientRef: { current: null },
-      indexReadyRef: { current: false },
-      setIsDataLoading: () => {},
-      setExportReview: () => {},
-      setShowLearningManager: () => {},
-      appendBotReply: () => {},
     });
     await controllerB.handleKnowledgeImport({
       currentTarget: {
@@ -7098,16 +6793,10 @@ test('verified JSON export stamps all qaData records (base, unconflicted /learn,
 
   await withMockExportDownload(async ({ getLastJson, clearLastJson }) => {
     let reviewA: any = null;
-    const controllerA = createKnowledgeController({
+    const controllerA = createTestKnowledgeController({
       knowledgeData: base,
       baseDataSignature: 'verify-sig',
-      searchClientRef: { current: null },
-      indexReadyRef: { current: false },
-      setIsDataLoading: () => {},
       setExportReview: (next: any) => { reviewA = next; },
-      setShowLearningManager: () => {},
-      appendBotReply: () => {},
-      refreshLearnedKnowledge: async () => {},
     });
 
     await controllerA.exportKnowledge();
@@ -7135,16 +6824,10 @@ test('verified JSON export stamps all qaData records (base, unconflicted /learn,
     });
 
     let reviewB: any = null;
-    const controllerB = createKnowledgeController({
+    const controllerB = createTestKnowledgeController({
       knowledgeData: base,
       baseDataSignature: 'verify-sig',
-      searchClientRef: { current: null },
-      indexReadyRef: { current: false },
-      setIsDataLoading: () => {},
       setExportReview: (next: any) => { reviewB = next; },
-      setShowLearningManager: () => {},
-      appendBotReply: () => {},
-      refreshLearnedKnowledge: async () => {},
     });
 
     await controllerB.handleKnowledgeImport({
@@ -7217,16 +6900,10 @@ test('export checksum and demiResolution verify cleanly on immediate incognito i
 
   await withMockExportDownload(async ({ getLastJson }) => {
     let review: any = null;
-    const controllerA = createKnowledgeController({
+    const controllerA = createTestKnowledgeController({
       knowledgeData: base,
       baseDataSignature: 'multi-conflict-sig',
-      searchClientRef: { current: null },
-      indexReadyRef: { current: false },
-      setIsDataLoading: () => {},
       setExportReview: (next: any) => { review = next; },
-      setShowLearningManager: () => {},
-      appendBotReply: () => {},
-      refreshLearnedKnowledge: async () => {},
     });
 
     await controllerA.exportKnowledge();
@@ -7266,16 +6943,10 @@ test('export checksum and demiResolution verify cleanly on immediate incognito i
     });
 
     const replies: string[] = [];
-    const controllerIncognito = createKnowledgeController({
+    const controllerIncognito = createTestKnowledgeController({
       knowledgeData: base,
       baseDataSignature: 'multi-conflict-sig',
-      searchClientRef: { current: null },
-      indexReadyRef: { current: false },
-      setIsDataLoading: () => {},
-      setExportReview: () => {},
-      setShowLearningManager: () => {},
       appendBotReply: (msg: string) => replies.push(msg),
-      refreshLearnedKnowledge: async () => {},
     });
 
     await controllerIncognito.handleKnowledgeImport({
@@ -7525,7 +7196,7 @@ describe('auditRefactorEdgeCases.test.ts', () => {
     await withMockExportDownload(async ({ getLastJson }) => {
       let pending: any = null;
       const replies: string[] = [];
-      const controller = createKnowledgeController({
+      const controller = createTestKnowledgeController({
         knowledgeData: {
           ...demiKnowledgeData,
           qaData: [
@@ -7537,14 +7208,8 @@ describe('auditRefactorEdgeCases.test.ts', () => {
           ],
         },
         baseDataSignature: 'export-lock-sig',
-        searchClientRef: { current: null },
-        indexReadyRef: { current: false },
-        setIsDataLoading: () => {},
-        setExportReview: () => {},
         setPendingExportConfirm: (next: any) => { pending = next; },
-        setShowLearningManager: () => {},
         appendBotReply: (msg: string) => { replies.push(msg); },
-        refreshLearnedKnowledge: async () => {},
       });
 
       await controller.exportKnowledge();
@@ -7584,8 +7249,91 @@ describe('auditRefactorEdgeCases.test.ts', () => {
       () => validatePackRecords([{ id: oversizedId, question: 'Q?', answer: 'A' }], 'pack-id-test'),
       /ID bản ghi .*quá dài/i,
     );
-    assert.ok(Array.isArray(buildKnowledgePack.length ? [] : []));
+  });
+
+  test('generationIndexing handles metadata-free delete, single-source aliases, canonical history, and embedding preservation', async () => {
+    await withGenerationTestDatabase('demi-generation-fixes', async (database) => {
+      const lifecycle = new GenerationLifecycleManager(database);
+      await lifecycle.createGeneration({ generationId: 'gen-fix-1' });
+      const repo = new GenerationKnowledgeRepository(database, 'gen-fix-1');
+
+      const embedding = new Int8Array([1, 2, 3]);
+      await repo.putRecord({
+        id: 'alias-fix',
+        question: 'Primary topic',
+        answer: 'Detailed answer',
+        aliases: ['secret alias phrase'],
+        pretrainedEmbedding: embedding,
+        pretrainedVectorKeys: ['1:+'],
+        pretrainedEmbeddingVersion: 1,
+        status: 'approved',
+      }, { source: 'learned' });
+
+      // Single-source searchCandidates must find exact alias matches too.
+      const singleSourceCandidates = await repo.searchCandidates('secret alias phrase', { source: 'learned' });
+      assert.equal(singleSourceCandidates.some((r: Record<string, any>) => r.id === 'alias-fix'), true);
+
+      // prenormalized putRecords without explicit source inherits fallback source.
+      const prenormalized = normalizeGenerationRecord({
+        id: 'prenorm-1',
+        question: 'Prenormalized question',
+        answer: 'Prenormalized answer',
+      }, 'custom');
+      const { source: _omitted, ...withoutSource } = prenormalized;
+      const bulkResult = await repo.putRecords([withoutSource], {
+        source: 'custom',
+        prenormalized: true,
+      });
+      assert.equal(bulkResult.written, 1);
+
+      // replacePack must throw TypeError on non-object entries.
+      await assert.rejects(
+        repo.replacePack('valid-pack', [null as unknown as Record<string, unknown>]),
+        TypeError,
+      );
+
+      // searchHybridCandidates must reject invalid source even on empty query.
+      await assert.rejects(
+        repo.searchHybridCandidates('   ', { source: 'invalid_source' }),
+        /Invalid knowledge source/i,
+      );
+
+      // putVersions / mergeHistory ignore key insertion order differences.
+      const [existingVersion] = await repo.getVersions('learned', 'alias-fix');
+      const reorderedVersion = {
+        status: existingVersion.status,
+        recordedAt: existingVersion.recordedAt,
+        createdAt: existingVersion.createdAt,
+        content: Object.fromEntries(
+          Object.entries(existingVersion.content).reverse(),
+        ),
+        versionId: existingVersion.versionId,
+        recordId: existingVersion.recordId,
+        source: existingVersion.source,
+        generationId: existingVersion.generationId,
+      };
+      const versionMerge = await repo.putVersions([reorderedVersion]);
+      assert.equal(versionMerge.skipped, 1);
+
+      // acceptReviewProposal preserves pretrainedEmbedding when embedding input is unchanged.
+      const proposal = await repo.createReviewProposal({
+        recordId: 'alias-fix',
+        source: 'learned',
+        proposedRecord: {
+          question: 'Primary topic',
+          answer: 'Detailed answer',
+          aliases: ['secret alias phrase'],
+          categoryId: 'programming',
+        },
+      });
+      const accepted = await repo.acceptReviewProposal(proposal.proposalId);
+      assert.ok(accepted);
+      assert.equal(accepted.status, 'accepted');
+      assert.ok(accepted.record?.pretrainedEmbedding instanceof Int8Array);
+
+      // deleteGeneration works even when metadata store does not exist.
+      assert.equal(await lifecycle.deleteGeneration('gen-fix-1'), true);
+      assert.equal(await lifecycle.getManifest('gen-fix-1'), null);
+    });
   });
 });
-
-

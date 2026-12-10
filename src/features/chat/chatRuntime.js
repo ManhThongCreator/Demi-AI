@@ -70,10 +70,13 @@ export const HELP_COMMAND_MESSAGE =
   'Dữ liệu /learn được lưu trong trình duyệt hiện tại. Muốn cập nhật dữ liệu đóng gói, hãy /export, kiểm tra nội dung rồi cập nhật dự án.';
 
 const CONVERSATIONAL_FILLER_TOKENS = new Set([
-  'ban', 'minh', 'toi', 'cua', 'la', 'co', 'khong', 'the', 'nao', 'gi', 'sao',
+  'ban', 'minh', 'toi', 'em', 'anh', 'chi',
+  'cua', 'la', 'co', 'khong', 'the', 'vay', 'nao', 'gi', 'sao',
   'nhu', 'voi', 'cho', 'duoc', 'hay', 'va', 'nay', 'kia', 'do', 'thi', 'ma',
   'o', 'trong', 'ra', 'vao', 've', 'de', 'khi', 'neu', 'ai', 'dau',
-  'the', 'is', 'are', 'am', 'you', 'how', 'what', 'why', 'when', 'where', 'who',
+  'nha', 'nhe', 'roi',
+  'is', 'are', 'am', 'i', 'me', 'my', 'you', 'it', 'this', 'that',
+  'how', 'what', 'why', 'when', 'where', 'who', 'please',
   'a', 'an', 'and', 'or', 'to', 'of', 'in', 'on', 'for', 'with',
 ]);
 

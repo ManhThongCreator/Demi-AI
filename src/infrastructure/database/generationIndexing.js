@@ -432,6 +432,18 @@ function generationRecordSnapshot(record) {
   return createRecordVersionSnapshot(record, ['generationId']);
 }
 
+function preserveEmbeddingIfUnchanged(current, next) {
+  if (next?.pretrainedEmbedding) return next;
+  if (!current?.pretrainedEmbedding) return next;
+  if (getRecordEmbeddingInput(current) !== getRecordEmbeddingInput(next)) return next;
+  return {
+    ...next,
+    pretrainedEmbedding: current.pretrainedEmbedding,
+    pretrainedVectorKeys: current.pretrainedVectorKeys,
+    pretrainedEmbeddingVersion: current.pretrainedEmbeddingVersion,
+  };
+}
+
 function queueGenerationVersionChange(versionsStore, existingVersions, current, next, source, generationId) {
   const now = new Date().toISOString();
   const currentSnapshot = current ? generationRecordSnapshot(current) : null;
@@ -1020,15 +1032,18 @@ export class GenerationLifecycleManager {
 
   async deleteGeneration(generationId) {
     requireNonEmptyString(generationId, 'generationId');
+    const hasMetadataStore = this.database.objectStoreNames.contains(this.metadataStore);
     const transaction = this.database.transaction(
-      [this.metadataStore, GENERATION_STORE_NAMES.manifests],
+      hasMetadataStore
+        ? [this.metadataStore, GENERATION_STORE_NAMES.manifests]
+        : [GENERATION_STORE_NAMES.manifests],
       'readwrite'
     );
     const completed = generationTransactionResult(transaction);
-    const metadata = transaction.objectStore(this.metadataStore);
+    const metadata = hasMetadataStore ? transaction.objectStore(this.metadataStore) : null;
     const manifests = transaction.objectStore(GENERATION_STORE_NAMES.manifests);
     const [pointer, manifest] = await Promise.all([
-      generationRequestResult(metadata.get(GENERATION_ACTIVE_POINTER_KEY)),
+      metadata ? generationRequestResult(metadata.get(GENERATION_ACTIVE_POINTER_KEY)) : Promise.resolve(null),
       generationRequestResult(manifests.get(generationId)),
     ]);
     if (pointer?.generationId === generationId) {
@@ -1217,9 +1232,9 @@ export class GenerationKnowledgeRepository {
       }
       const source = requireNonEmptyString(record.source || fallbackSource || 'pack', 'record.source');
       if (prenormalized) {
-        return record.generationId === this.generationId
+        return record.generationId === this.generationId && record.source === source
           ? record
-          : { ...record, generationId: this.generationId };
+          : { ...record, generationId: this.generationId, source };
       }
       const normalized = normalizeGenerationRecord(record, source, record.id);
       const recordId = normalized.id;
@@ -1319,73 +1334,136 @@ export class GenerationKnowledgeRepository {
     return { written, skipped, batches };
   }
 
-  /**
-   * @param {Record<string, any>} record
-   * @param {{ source?: string }} [options]
-   * @returns {Promise<Record<string, any>>}
-   */
-  async putRecord(record, { source = record?.source || 'learned' } = {}) {
-    if (!record || typeof record !== 'object' || Array.isArray(record)) {
-      throw new TypeError('record must be an object.');
-    }
-    assertValidKnowledgeSource(source);
-    const normalized = normalizeGenerationRecord(record, source, record.id);
-    const recordId = normalized.id;
-    const canonical = { ...normalized, generationId: this.generationId, source };
-    if (!canonical.pretrainedEmbedding) {
-      await this._addCachedPretrainedEmbeddings([canonical]);
-    }
-    const recordKey = getGenerationRecordIndexKey({
-      generationId: this.generationId,
-      source,
-      recordId,
-    });
-    const storeNames = this._writeStores([
-      GENERATION_STORE_NAMES.records,
-      ...GENERATION_POSTING_STORES,
-      GENERATION_STORE_NAMES.versions,
-    ]);
-    const transaction = this.database.transaction(storeNames, 'readwrite');
-    const completed = generationTransactionResult(transaction);
-    this._guardWrite(transaction);
-    const recordsStore = transaction.objectStore(GENERATION_STORE_NAMES.records);
-    const versionsStore = transaction.objectStore(GENERATION_STORE_NAMES.versions);
-    const currentRequest = recordsStore.get([this.generationId, source, recordId]);
-    currentRequest.onerror = () => abortGenerationTransaction(transaction, 'Failed to read current generation record.');
-    currentRequest.onsuccess = () => {
-      const current = currentRequest.result || null;
-      const versionsRequest = versionsStore.index('generationRecord')
-        .getAll([this.generationId, source, recordId]);
-      versionsRequest.onerror = () => abortGenerationTransaction(transaction, 'Failed to read generation versions.');
-      versionsRequest.onsuccess = () => {
-        queueGenerationVersionChange(
-          versionsStore,
-          versionsRequest.result,
-          current,
-          canonical,
-          source,
-          this.generationId,
-        );
-        recordsStore.put(canonical);
-      };
+  
+/**
+ * @param {Record<string, any>} record
+ * @param {{ source?: string }} [options]
+ * @returns {Promise<Record<string, any>>}
+ */
+async putRecord(record, { source = record?.source || 'learned' } = {}) {
+  if (!record || typeof record !== 'object' || Array.isArray(record)) {
+    throw new TypeError('record must be an object.');
+  }
+
+  assertValidKnowledgeSource(source);
+
+  const normalized = normalizeGenerationRecord(record, source, record.id);
+  const recordId = normalized.id;
+
+  const canonical = {
+    ...normalized,
+    generationId: this.generationId,
+    source,
+  };
+
+  if (!canonical.pretrainedEmbedding) {
+    await this._addCachedPretrainedEmbeddings([canonical]);
+  }
+
+  const recordKey = getGenerationRecordIndexKey({
+    generationId: this.generationId,
+    source,
+    recordId,
+  });
+
+  const storeNames = this._writeStores([
+    GENERATION_STORE_NAMES.records,
+    ...GENERATION_POSTING_STORES,
+    GENERATION_STORE_NAMES.versions,
+  ]);
+
+  const transaction = this.database.transaction(storeNames, 'readwrite');
+  const completed = generationTransactionResult(transaction);
+
+  this._guardWrite(transaction);
+
+  const recordsStore = transaction.objectStore(
+    GENERATION_STORE_NAMES.records,
+  );
+
+  const versionsStore = transaction.objectStore(
+    GENERATION_STORE_NAMES.versions,
+  );
+
+  let nextRecord = canonical;
+
+  const currentRequest = recordsStore.get([
+    this.generationId,
+    source,
+    recordId,
+  ]);
+
+  currentRequest.onerror = () => {
+    abortGenerationTransaction(
+      transaction,
+      'Failed to read current generation record.',
+    );
+  };
+
+  currentRequest.onsuccess = () => {
+    const current = currentRequest.result || null;
+
+    const versionsRequest = versionsStore
+      .index('generationRecord')
+      .getAll([this.generationId, source, recordId]);
+
+    versionsRequest.onerror = () => {
+      abortGenerationTransaction(
+        transaction,
+        'Failed to read generation versions.',
+      );
     };
 
-    for (const storeName of GENERATION_POSTING_STORES) {
-      const postingStore = transaction.objectStore(storeName);
-      const oldRows = postingStore.index('record').getAll(IDBKeyRange.only(recordKey));
-      oldRows.onerror = () => abortGenerationTransaction(transaction, 'Failed to clean old generation postings.');
-      oldRows.onsuccess = () => {
-        for (const row of oldRows.result) postingStore.delete(row.key);
-        const rows = buildGenerationIndexRows(canonical, {
-          generationId: this.generationId,
-        })[storeName];
-        for (const row of rows) postingStore.put(row);
-      };
-    }
+    versionsRequest.onsuccess = () => {
+      nextRecord = preserveEmbeddingIfUnchanged(current, canonical);
 
-    await completed;
-    return canonical;
-  }
+      queueGenerationVersionChange(
+        versionsStore,
+        versionsRequest.result,
+        current,
+        nextRecord,
+        source,
+        this.generationId,
+      );
+
+      recordsStore.put(nextRecord);
+
+      for (const storeName of GENERATION_POSTING_STORES) {
+        const postingStore = transaction.objectStore(storeName);
+
+        const oldRowsRequest = postingStore
+          .index('record')
+          .getAll(IDBKeyRange.only(recordKey));
+
+        oldRowsRequest.onerror = () => {
+          abortGenerationTransaction(
+            transaction,
+            'Failed to clean old generation postings.',
+          );
+        };
+
+        oldRowsRequest.onsuccess = () => {
+          for (const row of oldRowsRequest.result) {
+            postingStore.delete(row.key);
+          }
+
+          const rows = buildGenerationIndexRows(nextRecord, {
+            generationId: this.generationId,
+          })[storeName];
+
+          for (const row of rows) {
+            postingStore.put(row);
+          }
+        };
+      }
+    };
+  };
+
+  await completed;
+
+  return nextRecord;
+}
+
 
   /** @param {{ source?: string, afterId?: string | null, limit?: number, approvedOnly?: boolean, query?: string, categoryId?: string }} [options] */
   async getPage({
@@ -1407,7 +1485,14 @@ export class GenerationKnowledgeRepository {
     if (normalizedQuery) {
       const queryTokens = uniqueTrimmedStrings(normalizedQuery.split(' ').filter(Boolean), 12);
       if (!queryTokens.length) {
-        return { records: [], nextCursor: null, hasMore: false, limit, generationId: this.generationId };
+        return {
+          records: [],
+          nextCursor: null,
+          hasMore: false,
+          limit,
+          generationId: this.generationId,
+          ...(this.expectedPointerRevision != null ? { pointerRevision: this.expectedPointerRevision } : {}),
+        };
       }
       const countTransaction = this.database.transaction(
         this._readStores([GENERATION_STORE_NAMES.tokens]),
@@ -1763,7 +1848,12 @@ export class GenerationKnowledgeRepository {
     if (!Array.isArray(records)) throw new TypeError('records must be an array.');
     const prepared = prenormalized
       ? records
-      : records.map((record) => ({ ...record, packId }));
+      : records.map((record) => {
+        if (!record || typeof record !== 'object' || Array.isArray(record)) {
+          throw new TypeError('Every replacement record must be an object.');
+        }
+        return { ...record, packId };
+      });
     const result = await this._replaceRecordsByIndex(
       'generationPackSource',
       [this.generationId, packId, 'pack'],
@@ -1948,6 +2038,7 @@ export class GenerationKnowledgeRepository {
     minScore = 0.05,
     pretrainedQueryVector = null,
   } = {}) {
+    if (source !== null) assertValidKnowledgeSource(source);
     if (!Number.isInteger(maxCandidates) || maxCandidates < 1 || maxCandidates > 10000) {
       throw new RangeError('Invalid generation hybrid candidate limit.');
     }
@@ -2152,9 +2243,10 @@ export class GenerationKnowledgeRepository {
 
     const rarestTokens = selectRarestKeys(tokenCounts, maxIndexedTerms, 'token');
     const [aliasRecords, tokenGroups] = await Promise.all([
-      source === null
-        ? this.searchByAlias(normalizedQuery, { limit: limitPerTerm })
-        : Promise.resolve([]),
+      this.searchByAlias(normalizedQuery, {
+        ...(source !== null ? { source } : {}),
+        limit: limitPerTerm,
+      }),
       Promise.all(rarestTokens.map(({ token }) => this.searchByToken(token, {
         source: source || undefined,
         limit: limitPerTerm,
@@ -2225,7 +2317,8 @@ export class GenerationKnowledgeRepository {
       request.onerror = () => abortGenerationTransaction(transaction, 'Failed to check existing generation version.');
       request.onsuccess = () => {
         if (request.result) {
-          if (!ignoreConflicts && JSON.stringify(request.result) !== JSON.stringify(version)) {
+          if (!ignoreConflicts &&
+            JSON.stringify(canonicalizeValue(request.result)) !== JSON.stringify(canonicalizeValue(version))) {
             abortGenerationTransaction(transaction, 'Conflicting version entry.');
             return;
           }
@@ -2387,7 +2480,7 @@ export class GenerationKnowledgeRepository {
       request.onsuccess = () => {
         const existing = request.result;
         if (!existing) versionsStore.add(version);
-        else if (JSON.stringify(existing) !== JSON.stringify(version)) {
+        else if (JSON.stringify(canonicalizeValue(existing)) !== JSON.stringify(canonicalizeValue(version))) {
           abortGenerationTransaction(transaction, 'Conflicting version record during history merge.');
         }
       };
@@ -2437,7 +2530,8 @@ export class GenerationKnowledgeRepository {
       request.onerror = () => abortGenerationTransaction(transaction, 'Failed to check existing review proposal.');
       request.onsuccess = () => {
         if (request.result) {
-          if (!ignoreConflicts && JSON.stringify(request.result) !== JSON.stringify(proposal)) {
+          if (!ignoreConflicts &&
+            JSON.stringify(canonicalizeValue(request.result)) !== JSON.stringify(canonicalizeValue(proposal))) {
             abortGenerationTransaction(transaction, 'Conflicting review proposal.');
             return;
           }
@@ -2571,6 +2665,10 @@ export class GenerationKnowledgeRepository {
    * Canonical data, every derived posting, pretrained embedding (when ready),
    * version history, and review status commit together. A proposal based on
    * a changed/missing record is marked stale without changing the record or postings.
+   *
+   * @param {string} proposalId
+   * @param {{ reviewedAt?: string }} [options]
+   * @returns {Promise<{ status: 'stale' } | { status: 'accepted', record: Record<string, any> }>}
    */
   async acceptReviewProposal(proposalId, {
     reviewedAt = new Date().toISOString(),
@@ -2656,15 +2754,18 @@ export class GenerationKnowledgeRepository {
           return;
         }
 
-        const acceptedRecord = precomputedAccepted || {
-          ...normalizeGenerationRecord({
-            ...proposed,
-            id: recordId,
-            status: 'approved',
-            updatedAt: reviewedAt,
-          }, source, recordId),
-          generationId: this.generationId,
-        };
+        const acceptedRecord = preserveEmbeddingIfUnchanged(
+          current,
+          precomputedAccepted || {
+            ...normalizeGenerationRecord({
+              ...proposed,
+              id: recordId,
+              status: 'approved',
+              updatedAt: reviewedAt,
+            }, source, recordId),
+            generationId: this.generationId,
+          },
+        );
         const versionsRequest = versionsStore.index('generationRecord')
           .getAll([this.generationId, source, recordId]);
         versionsRequest.onerror = () => abortGenerationTransaction(transaction, 'Failed to read versions during proposal acceptance.');
