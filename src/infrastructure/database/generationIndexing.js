@@ -7,12 +7,14 @@ import {
   getNextMonotonicVersionTimestamp,
   getRecordEmbeddingInput,
   hasValidKnowledgeHistoryEntries,
+  makeCompositeKey,
   matchesRecordCategory,
   matchesRecordSearchQuery,
   mergeHybridRankedCandidates,
   mergePretrainedEmbeddingSnapshot,
   normalizeCategoryFilter,
   normalizeKnowledgeRecordBase,
+  normalizeRecordsChunked,
   normalizeSearchText,
   normalizeText,
   rankLexicalCandidates,
@@ -444,34 +446,78 @@ function preserveEmbeddingIfUnchanged(current, next) {
   };
 }
 
-function queueGenerationVersionChange(versionsStore, existingVersions, current, next, source, generationId) {
-  const now = new Date().toISOString();
-  const currentSnapshot = current ? generationRecordSnapshot(current) : null;
-  const nextSnapshot = next ? generationRecordSnapshot(next) : null;
-  const currentSignature = currentSnapshot === null ? null : JSON.stringify(currentSnapshot);
-  const nextSignature = nextSnapshot === null ? null : JSON.stringify(nextSnapshot);
-  let baseVersion = currentSignature === null
-    ? null
-    : existingVersions.find((version) =>
-      JSON.stringify(generationRecordSnapshot(version.content)) === currentSignature
-    );
-
-  if (current && !baseVersion) {
+function ensureBaseGenerationVersion(
+  versionsStore,
+  existingVersions,
+  {
+    generationId,
+    source,
+    recordId,
+    current,
+    currentSnapshot,
+    currentSignature,
+    now,
+    statusWhenSeeded = 'superseded',
+    preferredVersionId = null,
+    addWithPut = false,
+  },
+) {
+  let baseVersion = null;
+  for (let index = 0; index < existingVersions.length; index += 1) {
+    const version = existingVersions[index];
+    if (preferredVersionId && version.versionId !== preferredVersionId) continue;
+    if (JSON.stringify(generationRecordSnapshot(version.content)) === currentSignature) {
+      baseVersion = version;
+      break;
+    }
+  }
+  if (!baseVersion && preferredVersionId) {
+    for (let index = 0; index < existingVersions.length; index += 1) {
+      const version = existingVersions[index];
+      if (JSON.stringify(generationRecordSnapshot(version.content)) === currentSignature) {
+        baseVersion = version;
+        break;
+      }
+    }
+  }
+  if (!baseVersion && current) {
     baseVersion = {
       generationId,
       source,
-      recordId: current.id,
+      recordId,
       versionId: createUniqueId(),
       content: currentSnapshot,
       createdAt: typeof current.createdAt === 'string'
         ? current.createdAt
         : (typeof current.updatedAt === 'string' ? current.updatedAt : now),
       recordedAt: getNextMonotonicVersionTimestamp(existingVersions, now),
-      status: 'superseded',
+      status: statusWhenSeeded,
     };
-    versionsStore.add(baseVersion);
+    if (addWithPut) versionsStore.put(baseVersion);
+    else versionsStore.add(baseVersion);
     existingVersions.push(baseVersion);
   }
+  return baseVersion;
+}
+
+function queueGenerationVersionChange(versionsStore, existingVersions, current, next, source, generationId) {
+  const now = new Date().toISOString();
+  const currentSnapshot = current ? generationRecordSnapshot(current) : null;
+  const nextSnapshot = next ? generationRecordSnapshot(next) : null;
+  const currentSignature = currentSnapshot === null ? null : JSON.stringify(currentSnapshot);
+  const nextSignature = nextSnapshot === null ? null : JSON.stringify(nextSnapshot);
+  const baseVersion = currentSignature === null
+    ? null
+    : ensureBaseGenerationVersion(versionsStore, existingVersions, {
+      generationId,
+      source,
+      recordId: current.id,
+      current,
+      currentSnapshot,
+      currentSignature,
+      now,
+      statusWhenSeeded: 'superseded',
+    });
 
   if (currentSignature === nextSignature) return;
   for (const version of existingVersions) {
@@ -1226,7 +1272,7 @@ export class GenerationKnowledgeRepository {
     }
 
     const seen = prenormalized ? null : new Set();
-    const prepared = records.map((record) => {
+    const prepared = await normalizeRecordsChunked(records, (record) => {
       if (!record || typeof record !== 'object' || Array.isArray(record)) {
         throw new TypeError('Every generation record must be an object.');
       }
@@ -1238,13 +1284,13 @@ export class GenerationKnowledgeRepository {
       }
       const normalized = normalizeGenerationRecord(record, source, record.id);
       const recordId = normalized.id;
-      const identity = JSON.stringify([source, recordId]);
+      const identity = makeCompositeKey(source, recordId);
       if (seen.has(identity)) {
         throw new Error(`Duplicate record identity in generation batch: ${source}/${recordId}.`);
       }
       seen.add(identity);
       return { ...normalized, generationId: this.generationId };
-    });
+    }, { chunkSize: 200 });
 
     if (prepared.length === 0) {
       await this._assertWriteBarrierClear();
@@ -1286,23 +1332,12 @@ export class GenerationKnowledgeRepository {
           ? resolveRecordConflictPolicy(canonical, conflictPolicy)
           : conflictPolicy;
 
-        if (effectivePolicy === 'replace') {
-          recordsStore.put(canonical);
-          batchWritten += 1;
-          for (const storeName of GENERATION_POSTING_STORES) {
-            const postingStore = transaction.objectStore(storeName);
-            const oldRows = postingStore.index('record').getAll(IDBKeyRange.only(recordKey));
-            oldRows.onerror = () => abortGenerationTransaction(transaction, 'Failed to read existing generation postings.');
-            oldRows.onsuccess = () => {
-              for (const oldRow of oldRows.result) postingStore.delete(oldRow.key);
-              for (const row of postings[storeName]) postingStore.put(row);
-            };
-          }
-        } else {
-          const lookup = recordsStore.get([this.generationId, canonical.source, canonical.id]);
-          lookup.onerror = () => abortGenerationTransaction(transaction, 'Failed to check existing record in generation.');
-          lookup.onsuccess = () => {
-            if (lookup.result) {
+        const lookup = recordsStore.get([this.generationId, canonical.source, canonical.id]);
+        lookup.onerror = () => abortGenerationTransaction(transaction, 'Failed to check existing record in generation.');
+        lookup.onsuccess = () => {
+          const existingRecord = lookup.result;
+          if (effectivePolicy !== 'replace') {
+            if (existingRecord) {
               batchSkipped += 1;
               return;
             }
@@ -1312,8 +1347,28 @@ export class GenerationKnowledgeRepository {
               const postingStore = transaction.objectStore(storeName);
               for (const row of postings[storeName]) postingStore.put(row);
             }
-          };
-        }
+            return;
+          }
+
+          recordsStore.put(canonical);
+          batchWritten += 1;
+          if (!existingRecord) {
+            for (const storeName of GENERATION_POSTING_STORES) {
+              const postingStore = transaction.objectStore(storeName);
+              for (const row of postings[storeName]) postingStore.put(row);
+            }
+            return;
+          }
+          for (const storeName of GENERATION_POSTING_STORES) {
+            const postingStore = transaction.objectStore(storeName);
+            const oldRows = postingStore.index('record').getAll(IDBKeyRange.only(recordKey));
+            oldRows.onerror = () => abortGenerationTransaction(transaction, 'Failed to read existing generation postings.');
+            oldRows.onsuccess = () => {
+              for (const oldRow of oldRows.result) postingStore.delete(oldRow.key);
+              for (const row of postings[storeName]) postingStore.put(row);
+            };
+          }
+        };
       }
 
       await completed;
@@ -1745,7 +1800,7 @@ async putRecord(record, { source = record?.source || 'learned' } = {}) {
   async _replaceRecordsByIndex(indexName, indexKey, records, source, { prenormalized = false } = {}) {
     if (!Array.isArray(records)) throw new TypeError('records must be an array.');
     const seen = prenormalized ? null : new Set();
-    const canonicalList = records.map((record) => {
+    const canonicalList = await normalizeRecordsChunked(records, (record) => {
       if (!record || typeof record !== 'object' || Array.isArray(record)) {
         throw new TypeError('Every replacement record must be an object.');
       }
@@ -1759,15 +1814,16 @@ async putRecord(record, { source = record?.source || 'learned' } = {}) {
       if (seen.has(recordId)) throw new Error(`Duplicate record identity in replacement: ${recordId}.`);
       seen.add(recordId);
       return { ...normalized, generationId: this.generationId, source };
-    });
+    }, { chunkSize: 200 });
+
     const needsEmbedding = canonicalList.filter((record) => !record.pretrainedEmbedding);
     if (needsEmbedding.length) {
       await this._addCachedPretrainedEmbeddingsInBatches(needsEmbedding);
     }
-    const prepared = canonicalList.map((canonical) => ({
+    const prepared = await normalizeRecordsChunked(canonicalList, (canonical) => ({
       canonical,
       postings: buildGenerationIndexRows(canonical, { generationId: this.generationId }),
-    }));
+    }), { chunkSize: 200 });
 
     const storeNames = this._writeStores([
       GENERATION_STORE_NAMES.records,
@@ -1791,6 +1847,27 @@ async putRecord(record, { source = record?.source || 'learned' } = {}) {
         const current = currentById.get(id) || null;
         const nextItem = nextById.get(id) || null;
         const next = nextItem?.canonical || null;
+
+        if (!current) {
+          // Fast path for brand-new records: zero old versions or old postings can exist.
+          if (next) {
+            queueGenerationVersionChange(
+              versionsStore,
+              [],
+              null,
+              next,
+              source,
+              this.generationId,
+            );
+            recordsStore.put(next);
+            for (const storeName of GENERATION_POSTING_STORES) {
+              const postingStore = transaction.objectStore(storeName);
+              for (const row of nextItem.postings[storeName]) postingStore.put(row);
+            }
+          }
+          continue;
+        }
+
         const versionsRequest = versionsStore.index('generationRecord')
           .getAll([this.generationId, source, id]);
         versionsRequest.onerror = () => abortGenerationTransaction(transaction, 'Failed to read versions during replacement.');
@@ -1804,7 +1881,7 @@ async putRecord(record, { source = record?.source || 'learned' } = {}) {
             this.generationId,
           );
           if (next) recordsStore.put(next);
-          else if (current) recordsStore.delete([this.generationId, source, id]);
+          else recordsStore.delete([this.generationId, source, id]);
         };
 
         const recordKey = getGenerationRecordIndexKey({
@@ -1911,54 +1988,65 @@ async putRecord(record, { source = record?.source || 'learned' } = {}) {
     return true;
   }
 
-  async deleteRecord(source, recordId) {
+  async deleteRecords(source, recordIds, { batchSize = 250 } = {}) {
     requireNonEmptyString(source, 'source');
     assertValidKnowledgeSource(source);
-    requireNonEmptyString(recordId, 'recordId');
-    const recordKey = getGenerationRecordIndexKey({
-      generationId: this.generationId,
-      source,
-      recordId,
-    });
+    if (!Array.isArray(recordIds)) throw new TypeError('recordIds must be an array.');
+    const uniqueIds = [...new Set(recordIds.map((id) => requireNonEmptyString(id, 'recordId')))];
+    if (!uniqueIds.length) return 0;
+
     const storeNames = this._writeStores([
       GENERATION_STORE_NAMES.records,
       ...GENERATION_POSTING_STORES,
       GENERATION_STORE_NAMES.versions,
     ]);
-    const transaction = this.database.transaction(storeNames, 'readwrite');
-    const completed = generationTransactionResult(transaction);
-    completed.catch(() => {});
-    try {
-      this._guardWrite(transaction);
-      const versionsStore = transaction.objectStore(GENERATION_STORE_NAMES.versions);
-      const versionsRequest = versionsStore.index('generationRecord')
-        .getAll([this.generationId, source, recordId]);
-      versionsRequest.onerror = () => abortGenerationTransaction(transaction, 'Failed to read record versions.');
-      versionsRequest.onsuccess = () => {
-        for (const version of versionsRequest.result) {
-          if (version.status === 'active') {
-            versionsStore.put({ ...version, status: 'superseded' });
+
+    for (let offset = 0; offset < uniqueIds.length; offset += batchSize) {
+      const batch = uniqueIds.slice(offset, offset + batchSize);
+      const transaction = this.database.transaction(storeNames, 'readwrite');
+      const completed = generationTransactionResult(transaction);
+      completed.catch(() => {});
+      try {
+        this._guardWrite(transaction);
+        const versionsStore = transaction.objectStore(GENERATION_STORE_NAMES.versions);
+        const recordsStore = transaction.objectStore(GENERATION_STORE_NAMES.records);
+        for (const recordId of batch) {
+          const recordKey = getGenerationRecordIndexKey({
+            generationId: this.generationId,
+            source,
+            recordId,
+          });
+          const versionsRequest = versionsStore.index('generationRecord')
+            .getAll([this.generationId, source, recordId]);
+          versionsRequest.onerror = () => abortGenerationTransaction(transaction, 'Failed to read record versions.');
+          versionsRequest.onsuccess = () => {
+            for (const version of versionsRequest.result) {
+              if (version.status === 'active') {
+                versionsStore.put({ ...version, status: 'superseded' });
+              }
+            }
+          };
+          for (const storeName of GENERATION_POSTING_STORES) {
+            const postingStore = transaction.objectStore(storeName);
+            const oldRows = postingStore.index('record').getAll(IDBKeyRange.only(recordKey));
+            oldRows.onerror = () => abortGenerationTransaction(transaction, 'Failed to clear record postings.');
+            oldRows.onsuccess = () => {
+              for (const row of oldRows.result) postingStore.delete(row.key);
+            };
           }
+          recordsStore.delete([this.generationId, source, recordId]);
         }
-      };
-
-      for (const storeName of GENERATION_POSTING_STORES) {
-        const postingStore = transaction.objectStore(storeName);
-        const oldRows = postingStore.index('record').getAll(IDBKeyRange.only(recordKey));
-        oldRows.onerror = () => abortGenerationTransaction(transaction, 'Failed to clear record postings.');
-        oldRows.onsuccess = () => {
-          for (const row of oldRows.result) postingStore.delete(row.key);
-        };
+      } catch (error) {
+        abortGenerationTransaction(transaction, error?.message || 'Generation batch delete aborted.');
+        throw error;
       }
-
-      transaction.objectStore(GENERATION_STORE_NAMES.records)
-        .delete([this.generationId, source, recordId]);
-    } catch (error) {
-      abortGenerationTransaction(transaction, error?.message || 'Generation delete aborted.');
-      throw error;
+      await completed;
     }
+    return uniqueIds.length;
+  }
 
-    await completed;
+  async deleteRecord(source, recordId) {
+    await this.deleteRecords(source, [recordId]);
     return true;
   }
 
@@ -2618,26 +2706,20 @@ async putRecord(record, { source = record?.source || 'learned' } = {}) {
         .getAll([this.generationId, source, recordId]);
       versionsRequest.onerror = () => abortGenerationTransaction(transaction, 'Failed to read versions for proposal.');
       versionsRequest.onsuccess = () => {
-        const currentSignature = JSON.stringify(generationRecordSnapshot(current));
-        let base = versionsRequest.result.find((version) =>
-          JSON.stringify(generationRecordSnapshot(version.content)) === currentSignature
-        );
-        if (!base) {
-          const now = new Date().toISOString();
-          base = {
-            generationId: this.generationId,
-            source,
-            recordId,
-            versionId: createUniqueId(),
-            content: generationRecordSnapshot(current),
-            createdAt: typeof current.createdAt === 'string'
-              ? current.createdAt
-              : (typeof current.updatedAt === 'string' ? current.updatedAt : now),
-            recordedAt: getNextMonotonicVersionTimestamp(versionsRequest.result, now),
-            status: 'active',
-          };
-          versionsStore.put(base);
-        }
+        const currentSnapshot = generationRecordSnapshot(current);
+        const currentSignature = JSON.stringify(currentSnapshot);
+        const now = new Date().toISOString();
+        const base = ensureBaseGenerationVersion(versionsStore, versionsRequest.result, {
+          generationId: this.generationId,
+          source,
+          recordId,
+          current,
+          currentSnapshot,
+          currentSignature,
+          now,
+          statusWhenSeeded: 'active',
+          addWithPut: true,
+        });
 
         const proposalId = createUniqueId('review');
         createdProposal = {
@@ -2775,27 +2857,17 @@ async putRecord(record, { source = record?.source || 'learned' } = {}) {
           const nextSnapshot = generationRecordSnapshot(acceptedRecord);
           const currentSignature = JSON.stringify(currentSnapshot);
           const nextSignature = JSON.stringify(nextSnapshot);
-          let baseVersion = versions.find((version) =>
-            version.versionId === proposal.basedOnVersionId &&
-            JSON.stringify(generationRecordSnapshot(version.content)) === currentSignature
-          ) || versions.find((version) =>
-            JSON.stringify(generationRecordSnapshot(version.content)) === currentSignature
-          );
-
-          if (!baseVersion) {
-            baseVersion = {
-              generationId: this.generationId,
-              source,
-              recordId,
-              versionId: createUniqueId(),
-              content: currentSnapshot,
-              createdAt: typeof current.createdAt === 'string' ? current.createdAt : reviewedAt,
-              recordedAt: getNextMonotonicVersionTimestamp(versions, reviewedAt),
-              status: 'superseded',
-            };
-            versionsStore.add(baseVersion);
-            versions.push(baseVersion);
-          }
+          const baseVersion = ensureBaseGenerationVersion(versionsStore, versions, {
+            generationId: this.generationId,
+            source,
+            recordId,
+            current,
+            currentSnapshot,
+            currentSignature,
+            now: reviewedAt,
+            statusWhenSeeded: 'superseded',
+            preferredVersionId: proposal.basedOnVersionId,
+          });
 
           if (currentSignature !== nextSignature) {
             for (const version of versions) {
@@ -3021,6 +3093,10 @@ async putRecord(record, { source = record?.source || 'learned' } = {}) {
 
   async deleteKnowledgeRecord(id, { source = 'learned' } = {}) {
     return this.deleteRecord(source, id);
+  }
+
+  async deleteKnowledgeRecords(ids, { source = 'learned', batchSize = 250 } = {}) {
+    return this.deleteRecords(source, ids, { batchSize });
   }
 
   async replaceKnowledgeSource(source, records, options = {}) {

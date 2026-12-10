@@ -29,10 +29,12 @@ import {
   UNKNOWN_QUESTIONS_KEY,
 } from '../../utils/chatStorage.js';
 import {
+  assertValidUploadFile,
   collectPaginatedRecords,
   createKnowledgeSignature,
   formatErrorMessage,
   formatLocaleCount,
+  readFileUtf8Text,
 } from '../../utils/textNormalization.js';
 
 async function loadKnowledgeHistory() {
@@ -487,9 +489,12 @@ export function createBackupManagement({
       label: 'Đang đọc và kiểm tra tệp backup JSON...',
     });
     try {
-      if (file.size <= 0) throw new Error('Tệp backup rỗng hoặc không có dữ liệu.');
-      if (file.size > MAX_KNOWLEDGE_PACK_BYTES) throw new Error('Tệp vượt quá giới hạn 32 MB.');
-      const backup = parseFullBackup(await file.text());
+      assertValidUploadFile(file, {
+        emptyMessage: 'Tệp backup rỗng hoặc không có dữ liệu.',
+        maxBytes: MAX_KNOWLEDGE_PACK_BYTES,
+        maxBytesMessage: 'Tệp vượt quá giới hạn 32 MB.',
+      });
+      const backup = parseFullBackup(await readFileUtf8Text(file));
       const summary = {
         schemaVersion: backup.schemaVersion,
         original: backup.bundledKnowledge.qaData.length,

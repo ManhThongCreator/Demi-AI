@@ -9,7 +9,7 @@ import demiKnowledgeData from './data/demi-knowledge.json' with {
 import { calculateCharacterSimilarity, calculateLevenshtein, calculateSimilarity, extractCharacterNgrams, findBestAnswer, prepareComparableText, scorePreparedPair } from './engines/retrieval/chatbotEngine.js';
 import { findNearDuplicateKnowledge, learnFromCommand, parseLearnCommandPayload } from './engines/learning/learningEngine.js';
 import { buildMessageCitations, createChatController, createMessageId, createChatOrchestrator, formatMessageTime, getNextStreamIndex, HELP_COMMAND_MESSAGE, parseSlashCommand } from './features/chat/chatRuntime.js';
-import { areQuestionsEquivalent, canonicalizeValue, computeTextDiff, createKnowledgeSignature, extractKeywords, getRecordCategory, getRecordDisplayQuestion, getSurrogateSafeSliceIndex, matchesRecordCategory, normalizeRecordKeywords, normalizeSearchText, normalizeText, sliceTextHeadSafe, stampVerifiedRecord } from './utils/textNormalization.js';
+import { areQuestionsEquivalent, canonicalizeValue, computeTextDiff, createKnowledgeSignature, extractKeywords, getRecordCategory, getRecordDisplayQuestion, getSurrogateSafeSliceIndex, makeCompositeKey, matchesRecordCategory, normalizeRecordKeywords, normalizeRecordsChunked, normalizeSearchText, normalizeText, readFileUtf8Text, sliceTextHeadSafe, stampVerifiedRecord } from './utils/textNormalization.js';
 import { embedTextOffline, cosineSimilarity, getOfflineVectorKeys } from './engines/retrieval/offlineEmbedding.js';
 import { PRETRAINED_EMBEDDING_DIMENSIONS, cosineQuantizedEmbedding, pretrainedEmbeddingKeys, quantizePretrainedEmbedding } from './engines/retrieval/pretrainedEmbedding.js';
 import { selectTopVectorKeys } from './engines/retrieval/pretrainedEmbeddingMath.js';
@@ -21,6 +21,7 @@ import {
   createKnowledgeReviewProposal,
   deleteKnowledgeDatabase,
   deleteKnowledgeRecord,
+  deleteKnowledgeRecords,
   enableGenerationCutover,
   getGenerationCutoverConfig,
   getGenerationCutoverStatus,
@@ -54,6 +55,7 @@ import {
   transactionResult,
 } from './infrastructure/database/knowledgeDatabase.js';
 import { createFullBackup, LEARNED_KEY, parseFullBackup, CHAT_STORAGE_KEY, CUSTOM_KNOWLEDGE_BASE_KEY, CUSTOM_KNOWLEDGE_KEY, DEPRECATED_KNOWLEDGE_STORAGE_KEYS, LEARNING_SETTINGS_KEY, UNKNOWN_QUESTIONS_KEY, restoreFullBackup, clearChatHistory, clearUnknownQuestions, createKnowledgeExport, getKnowledgeOverrides, loadChatHistory, mergeKnowledgeEntries, parseKnowledgeFile, parseKnowledgeImport, purgeDeprecatedKnowledgeLocalStorage, saveChatHistory, recordUnknownQuestion, loadUnknownQuestions, createKnowledgeExportReport, createKnowledgeExportReportAsync, semanticDuplicate, resolveKnowledgeExportConflicts, createLearningSnapshot, restoreLearningSnapshot, loadLearningHistory, recordLearningHistory, deleteLearningHistoryEntry, clearLearningHistory, loadLearningSettings, saveLearningSettings, serializeJsonBlobAsync } from './utils/chatStorage.js';
+import { FILE_IMPORT_BOOKMARK_KEY, KNOWLEDGE_BOOKMARK_KEY, clearFileImportBookmark, clearKnowledgeBookmark, listKnowledgeBookmarks, loadFileImportBookmark, loadKnowledgeBookmark, saveFileImportBookmark, saveKnowledgeBookmark } from './utils/chatStorage.js';
 import { exportFullBackup, restoreFullBackupData } from './features/backup/backupService.js';
 import { createKnowledgeController, createVerifiedKnowledgeExport, installKnowledgePack, parseKnowledgePackJsonl, prepareVerifiedExportReport, resolveVerifiedExportReport, sha256Hex, verifyKnowledgeExportResolution } from './features/knowledge/knowledgePack.js';
 import { createKnowledgeBackupStream, stageKnowledgeRecordsRestore, stageKnowledgeRestore, commitStagedKnowledgeRestore, getKnowledgeRestoreStatus, cleanupIncompleteKnowledgeRestores, restoreKnowledgeStreamToGeneration } from './infrastructure/backup/knowledgeBackup.js';
@@ -7336,4 +7338,277 @@ describe('auditRefactorEdgeCases.test.ts', () => {
       assert.equal(await lifecycle.getManifest('gen-fix-1'), null);
     });
   });
+
+  test('preserves distinct commands without truncating lowercase questions, false conflicts, or same-batch overwrites during JSON export and re-export', async () => {
+    assert.equal(
+      getRecordDisplayQuestion({
+        question: 'lệnh docker ps',
+        keywords: ['lệnh', 'docker', 'ps'],
+      }),
+      'lệnh docker ps',
+    );
+    assert.equal(
+      getRecordDisplayQuestion({
+        keywords: ['đưa', 'xe', 'máy', 'cho', 'người', 'chưa', 'đủ', 'tuổi'],
+      }),
+      'đưa xe máy cho người chưa đủ tuổi',
+    );
+
+    const commands = [
+      'lệnh docker ps | Liệt kê container đang chạy.',
+      'lệnh docker run | Tạo và chạy container mới.',
+      'lệnh git push | Đẩy commit lên remote.',
+      'lệnh git pull | Kéo thay đổi từ remote.',
+      'npm run dev | Chạy server phát triển.',
+      'npm run build | Đóng gói sản phẩm.',
+      'câu lệnh 1 | Hướng dẫn lệnh một.',
+      'câu lệnh 2 | Hướng dẫn lệnh hai.',
+      'lỗi 404 là gì | Không tìm thấy tài nguyên.',
+      'lỗi 500 là gì | Lỗi máy chủ nội bộ.',
+      'phím tắt ctrl c | Sao chép vùng chọn.',
+      'phím tắt ctrl v | Dán nội dung đã sao chép.',
+      'cách dùng git | Quản lý mã nguồn phân tán.',
+      'cách dùng docker | Đóng gói ứng dụng bằng container.',
+      'chạy server | Khởi động máy chủ cục bộ.',
+      'dừng server | Tắt máy chủ cục bộ.',
+    ];
+
+    const learned: Array<Record<string, any>> = [];
+    for (const command of commands) {
+      const result = learnFromCommand(command, learned);
+      assert.equal(result.ok, true);
+      if (!result.ok) return;
+      assert.equal(result.reviewRequired, false, `Unexpected false duplicate for ${command}`);
+      learned.push(result.entry);
+    }
+
+    const prepared = await prepareVerifiedExportReport(demiKnowledgeData, learned);
+    assert.equal(prepared.report.conflicts.length, 0);
+    assert.equal(prepared.report.stats.added, commands.length);
+    assert.ok(prepared.verifiedData);
+    assert.equal(
+      prepared.verifiedData.qaData.length,
+      demiKnowledgeData.qaData.length + commands.length,
+    );
+
+    // Every exported command must retain its full question as primary keyword and survive re-export cleanly.
+    const stampedForReexport = learned.map((item) => ({
+      ...item,
+      question: getRecordDisplayQuestion(item),
+      verified: true,
+      conflictResolution: 'replace',
+    }));
+    const reexport = createKnowledgeExportReport(demiKnowledgeData, stampedForReexport);
+    assert.equal(reexport.conflicts.length, 0);
+    assert.equal(reexport.stats.added, commands.length);
+
+    // Same-batch near-duplicate user entries with different answers must surface as conflicts
+    // instead of silently overwriting each other even when verified is true.
+    const peerA = {
+      id: 'peer-cmd-1',
+      question: 'Xử lý lỗi đoạn code như thế nào?',
+      keywords: ['xử lý lỗi đoạn code'],
+      answer: 'Cách xử lý A.',
+      verified: true,
+      conflictResolution: 'replace',
+    };
+    const peerB = {
+      id: 'peer-cmd-2',
+      question: 'Cách xử lý lỗi đoạn code nhanh?',
+      keywords: ['xử lý lỗi đoạn code'],
+      answer: 'Cách xử lý B.',
+      verified: true,
+      conflictResolution: 'replace',
+    };
+    const sameBatchReport = createKnowledgeExportReport({ ...demiKnowledgeData, qaData: [] }, [peerA, peerB]);
+    assert.equal(sameBatchReport.conflicts.length, 1);
+    assert.equal(sameBatchReport.data.qaData[0].answer, 'Cách xử lý A.');
+  });
+
+  test('export prefers newer learned edits over older custom records sharing an ID', async () => {
+    const base = {
+      ...demiKnowledgeData,
+      qaData: [
+        {
+          id: 'base-only',
+          keywords: ['câu hỏi gốc'],
+          answer: 'Câu trả lời gốc.',
+        },
+      ],
+    };
+
+    await resetDeviceKnowledgeStores({
+      baseQaData: base.qaData,
+      baseSignature: 'newer-edit-sig',
+      customRecords: [
+        {
+          id: 'shared-cmd-id',
+          question: 'lệnh docker stats',
+          keywords: ['lệnh docker stats', 'docker', 'stats'],
+          answer: 'Bản custom cũ.',
+          verified: true,
+          conflictResolution: 'replace',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+      ],
+      learnedRecords: [
+        {
+          id: 'shared-cmd-id',
+          question: 'lệnh docker stats',
+          keywords: ['lệnh', 'docker', 'stats'],
+          answer: 'Bản learned mới cập nhật.',
+          status: 'approved',
+          updatedAt: '2026-02-01T00:00:00.000Z',
+        },
+      ],
+    });
+
+    await withMockExportDownload(async ({ getLastJson }) => {
+      const controller = createTestKnowledgeController({
+        knowledgeData: base,
+        baseDataSignature: 'newer-edit-sig',
+      });
+      await controller.exportKnowledge();
+      const exported = JSON.parse(getLastJson());
+      const exportedItem = exported.qaData.find((item: Record<string, any>) => item.id === 'shared-cmd-id');
+      assert.ok(exportedItem);
+      assert.equal(exportedItem.answer, 'Bản learned mới cập nhật.');
+    });
+  });
+
+  test('chunked normalization, 1200-record bulk write/batch delete, and CRLF JSONL scan remain lossless', async () => {
+    await deleteKnowledgeDatabase();
+    const bulkCount = 1200;
+    const bulkRecords = Array.from({ length: bulkCount }, (_, index) => ({
+      id: `bulk-opt-${String(index).padStart(4, '0')}`,
+      question: `Câu hỏi tối ưu số ${index} về tiếng Việt ăâđêôơư?`,
+      keywords: [`toi-uu-${index}`, 'kien-thuc'],
+      answer: `Nội dung trả lời chi tiết #${index} 🚀 với dấu tiếng Việt chuẩn UTF-8.`,
+      status: 'approved',
+    }));
+
+    const chunkNormalized = await normalizeRecordsChunked(
+      bulkRecords,
+      (item: Record<string, any>) => ({ ...item, tagged: true }),
+      { chunkSize: 200 },
+    );
+    assert.equal(chunkNormalized.length, bulkCount);
+    assert.equal(chunkNormalized[bulkCount - 1].tagged, true);
+
+    const written = await putKnowledgeRecords(bulkRecords, {
+      source: 'learned',
+      batchSize: 300,
+    });
+    assert.equal(written.written, bulkCount);
+    assert.equal(await countKnowledgeRecords('learned'), bulkCount);
+
+    const idsToDelete = bulkRecords.slice(0, 600).map((item) => item.id);
+    const deletedCount = await deleteKnowledgeRecords(idsToDelete, {
+      source: 'learned',
+      batchSize: 250,
+    });
+    assert.equal(deletedCount, 600);
+    assert.equal(await countKnowledgeRecords('learned'), 600);
+
+    // JSONL index-based scanner preserves CRLF/LF lines without trailing newline issues
+    const samplePackLines = [0, 1, 2].map((index) => JSON.stringify({
+      id: `jsonl-row-${index}`,
+      title: `Tiêu đề JSONL ${index}`,
+      content: `Nội dung dòng ${index} tiếng Việt ỹ ạ 💡`,
+      provenance: { type: 'authored', reference: 'test-suite', license: 'CC0-1.0' },
+      status: 'published',
+      trustLevel: 'curated',
+    }));
+    const crlfJsonl = `${samplePackLines[0]}\r\n\r\n${samplePackLines[1]}\n${samplePackLines[2]}\r\n`;
+    const parsedPack = parseKnowledgePackJsonl(crlfJsonl, {
+      schemaVersion: 1,
+      packId: 'test-crlf-pack',
+      recordCount: 3,
+      format: 'jsonl',
+      sha256: 'a'.repeat(64),
+      locale: 'vi',
+      categoryId: 'general',
+    });
+    assert.equal(parsedPack.length, 3);
+    assert.equal(parsedPack[2].id, 'jsonl-row-2');
+
+    // makeCompositeKey never collides on embedded separators
+    assert.notEqual(makeCompositeKey('a|b', 'c'), makeCompositeKey('a', 'b|c'));
+
+    // readFileUtf8Text decodes streamed multi-byte UTF-8 emojis across chunk boundaries
+    const utf8Text = 'Xin chào Việt Nam 🚀✨ — "dấu ngoặc", \\ gạch chéo & xuống dòng\nOK!';
+    const utf8Bytes = new TextEncoder().encode(utf8Text);
+    const splitAt = utf8Text.indexOf('🚀') > 0 ? new TextEncoder().encode('Xin chào Việt Nam ').length + 2 : 10;
+    const chunkedFile = {
+      size: utf8Bytes.byteLength,
+      stream: () => new ReadableStream({
+        start(controller) {
+          controller.enqueue(utf8Bytes.slice(0, splitAt));
+          controller.enqueue(utf8Bytes.slice(splitAt));
+          controller.close();
+        },
+      }),
+    };
+    assert.equal(await readFileUtf8Text(chunkedFile), utf8Text);
+    await deleteKnowledgeDatabase();
+  });
+
+  test('bookmarks persist independently, cap LRU entries, and are excluded from exports and full backups', async () => {
+    const storage = new MemoryStorage();
+    for (let index = 0; index < 35; index += 1) {
+      saveKnowledgeBookmark(`query-${index}::learned::all`, {
+        nextCursor: `cursor-${index}`,
+        hasMore: true,
+        loadedCount: (index + 1) * 50,
+        lastId: `rec-${index}`,
+      }, storage);
+    }
+    const allBookmarks = listKnowledgeBookmarks(storage);
+    assert.equal(Object.keys(allBookmarks).length, 30);
+    const loadedBookmark = loadKnowledgeBookmark('query-34::learned::all', storage);
+    assert.equal(loadedBookmark?.nextCursor, 'cursor-34');
+    assert.equal(loadedBookmark?.loadedCount, 1750);
+
+    const mockFile = { name: 'large-pack.json', size: 123456, lastModified: 1700000000 };
+    assert.equal(saveFileImportBookmark(mockFile, {
+      byteOffset: 65536,
+      recordsLoaded: 500,
+      fileSize: 123456,
+      completed: false,
+    }, storage), true);
+    const loadedFileBm = loadFileImportBookmark(mockFile, storage);
+    assert.equal(loadedFileBm?.byteOffset, 65536);
+    assert.equal(loadedFileBm?.recordsLoaded, 500);
+    assert.equal(loadedFileBm?.completed, false);
+
+    // Ensure bookmarks never leak into JSON exports or full backups
+    const backup = createFullBackup(demiKnowledgeData, storage);
+    assert.equal(Object.prototype.hasOwnProperty.call(backup.storage, KNOWLEDGE_BOOKMARK_KEY), false);
+    assert.equal(Object.prototype.hasOwnProperty.call(backup.storage, FILE_IMPORT_BOOKMARK_KEY), false);
+
+    const unicodeEntry = {
+      id: 'unicode-roundtrip-1',
+      question: 'Kiểm tra Unicode: ă â đ ê ô ơ ư ỹ ạ & emoji 🎉?',
+      keywords: ['unicode', 'utf8'],
+      answer: 'Trả lời đầy đủ: "trích dẫn",\nbackslash \\ và emoji 🚀💡!',
+      status: 'approved',
+    };
+    const verifiedExport = await createVerifiedKnowledgeExport(
+      { ...demiKnowledgeData, qaData: [unicodeEntry] },
+      [],
+    );
+    const blob = await serializeJsonBlobAsync(verifiedExport, { chunkSize: 1 });
+    const roundTripBytes = await blob.arrayBuffer();
+    const decodedText = new TextDecoder('utf-8', { fatal: true }).decode(roundTripBytes);
+    assert.equal(decodedText, JSON.stringify(verifiedExport, null, 2));
+    assert.equal(decodedText.includes(KNOWLEDGE_BOOKMARK_KEY), false);
+    assert.equal(decodedText.includes(FILE_IMPORT_BOOKMARK_KEY), false);
+
+    assert.equal(clearKnowledgeBookmark('query-34::learned::all', storage), true);
+    assert.equal(loadKnowledgeBookmark('query-34::learned::all', storage), null);
+    assert.equal(clearFileImportBookmark(mockFile, storage), true);
+    assert.equal(loadFileImportBookmark(mockFile, storage), null);
+  });
 });
+
+

@@ -1,4 +1,8 @@
-import { calculateSimilarity } from '../retrieval/chatbotEngine.js';
+import {
+  hasConflictingTopicTokens,
+  prepareComparableText,
+  scorePreparedPair,
+} from '../retrieval/chatbotEngine.js';
 import {
   extractKeywords,
   normalizeRecordKeywords,
@@ -58,12 +62,16 @@ export function findNearDuplicateKnowledge(
   { excludeId = null, threshold = LEARN_DUPLICATE_THRESHOLD } = {}
 ) {
   const list = Array.isArray(candidates) ? candidates : [];
+  const preparedQuestion = prepareComparableText(question);
+  if (!preparedQuestion.normalized) return null;
   let bestMatch = null;
   let bestSimilarity = 0;
 
   for (const item of list) {
     if (!item?.question || (excludeId !== null && item.id === excludeId)) continue;
-    const similarity = calculateSimilarity(question, item.question);
+    const preparedCandidate = prepareComparableText(item.question);
+    if (hasConflictingTopicTokens(preparedQuestion, preparedCandidate)) continue;
+    const similarity = scorePreparedPair(preparedQuestion, preparedCandidate, threshold);
     if (similarity >= threshold && similarity > bestSimilarity) {
       bestMatch = item;
       bestSimilarity = similarity;

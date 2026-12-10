@@ -6,7 +6,7 @@ const FALLBACK_MESSAGE =
 const MEDIUM_MATCH_MESSAGE =
   'Mình tìm thấy nội dung tương tự nhưng chưa đủ chắc chắn để trả lời chính xác. Bạn có thể diễn đạt rõ hơn hoặc thêm ngữ cảnh không?';
 
-const GENERIC_KEYWORD_TOKENS = new Set([
+export const GENERIC_KEYWORD_TOKENS = new Set([
   'a', 'an', 'the', 'is', 'are', 'was', 'were', 'be', 'been', 'being',
   'what', 'which', 'who', 'whom', 'whose', 'when', 'where', 'why', 'how',
   'do', 'does', 'did', 'can', 'could', 'should', 'would', 'will',
@@ -21,6 +21,61 @@ const GENERIC_KEYWORD_TOKENS = new Set([
   'làm', 'lam', 'một', 'hai', 'ba', 'các', 'những', 'nói', 'biết', 'xem', 'dùng',
   'tìm', 'hỏi', 'trả', 'lời',
 ]);
+
+const CONFLICT_STOPWORD_TOKENS = new Set([
+  ...GENERIC_KEYWORD_TOKENS,
+  'i', 'me', 'my', 'you', 'your', 'we', 'our', 'they', 'their', 'it', 'its', 'this', 'that',
+]);
+
+export function hasConflictingTopicTokens(preparedA, preparedB) {
+  if (!preparedA?.normalized || !preparedB?.normalized) return false;
+  if (preparedA.normalized === preparedB.normalized) return false;
+
+  const numsA = [];
+  const numsB = [];
+  const specA = [];
+  const specB = [];
+
+  for (const token of preparedA.tokens) {
+    if (/\d/.test(token)) numsA.push(token);
+    if (!CONFLICT_STOPWORD_TOKENS.has(token)) specA.push(token);
+  }
+  for (const token of preparedB.tokens) {
+    if (/\d/.test(token)) numsB.push(token);
+    if (!CONFLICT_STOPWORD_TOKENS.has(token)) specB.push(token);
+  }
+
+  if (numsA.length > 0 && numsB.length > 0) {
+    const numSetB = new Set(numsB);
+    const sameNumericSet = numsA.length === numsB.length && numsA.every((n) => numSetB.has(n));
+    if (!sameNumericSet) return true;
+  }
+
+  if (specA.length === 0 || specB.length === 0) return false;
+
+  const specSetA = new Set(specA);
+  const specSetB = new Set(specB);
+  const sharedSpecific = specA.filter((token) => specSetB.has(token));
+  const onlyA = specA.filter((token) => !specSetB.has(token));
+  const onlyB = specB.filter((token) => !specSetA.has(token));
+
+  if (sharedSpecific.length === 0) return true;
+
+  if (onlyA.length >= 1 && onlyB.length >= 1) {
+    if (sharedSpecific.length <= 1) return true;
+    if (onlyA.length === 1 && onlyB.length === 1 && sharedSpecific.length <= 3) return true;
+    if (
+      sharedSpecific.length <= 3 &&
+      onlyA.length <= 2 &&
+      onlyB.length <= 2 &&
+      (onlyA.length === 1 || onlyB.length === 1)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
 
 const preparedEntryCache = new WeakMap();
 
@@ -180,7 +235,7 @@ function isApprovedKnowledgeEntry(item) {
   );
 }
 
-function isSpecificKeywordComparable(preparedKeyword, preparedQuestion) {
+export function isSpecificKeywordComparable(preparedKeyword, preparedQuestion) {
   if (!preparedKeyword?.normalized) return false;
   if (preparedKeyword.tokens.size >= 2) return true;
   if (preparedKeyword.tokens.size === 0) {

@@ -6,6 +6,7 @@ import {
   formatLocaleCount,
   getRecordCategory,
   getRecordDisplayQuestion,
+  getRecordSearchableText,
   matchesRecordCategory,
   normalizeRecordKeywords,
   normalizeSearchText,
@@ -28,15 +29,18 @@ import {
   saveLearnedKnowledgeRecord,
 } from '../../infrastructure/database/repositories.js';
 import {
+  clearKnowledgeBookmark,
   clearLearningHistory,
   clearUnknownQuestions,
   createLearningSnapshot,
   deleteLearningHistoryEntry,
+  loadKnowledgeBookmark,
   loadLearningHistory,
   loadLearningSettings,
   loadUnknownQuestions,
   recordLearningHistory,
   restoreLearningSnapshot,
+  saveKnowledgeBookmark,
   saveLearningSettings,
   validateLearningRestoreSnapshot,
 } from '../../utils/chatStorage.js';
@@ -48,6 +52,7 @@ import {
 } from '../../engines/learning/learningEngine.js';
 import {
   AlertTriangle,
+  Bookmark,
   BookOpen,
   Check,
   Clock3,
@@ -73,8 +78,26 @@ const TABS = [
 const EMPTY_PAGE_RECORDS = [];
 const EMPTY_KEYWORDS = [];
 const SEARCH_DEBOUNCE_MS = 300;
+const VIRTUALIZE_THRESHOLD = 60;
+const VIRTUAL_ITEM_ESTIMATE_PX = 176;
+const VIRTUAL_OVERSCAN = 6;
+const VIRTUAL_FALLBACK_WINDOW = 50;
 const GPU_TRANSITION_CLASS = 'transition-[transform,opacity] duration-150';
 const conflictDiffCache = new WeakMap();
+const recordSearchTextCache = new WeakMap();
+
+function getNormalizedRecordSearchText(item) {
+  if (!item || typeof item !== 'object') return '';
+  const question = typeof item.question === 'string' ? item.question : '';
+  const answer = typeof item.answer === 'string' ? item.answer : '';
+  const cached = recordSearchTextCache.get(item);
+  if (cached && cached.question === question && cached.answer === answer) {
+    return cached.normalized;
+  }
+  const normalized = normalizeSearchText(getRecordSearchableText(item));
+  recordSearchTextCache.set(item, { question, answer, normalized });
+  return normalized;
+}
 
 function getCachedConflictDiff(conflict) {
   const existingAnswer = conflict?.existing?.answer || '';
@@ -314,6 +337,10 @@ const LearningManager = memo(function LearningManager({
   const searchDebounceRef = useRef(null);
   const localSearchInputRef = useRef(null);
   const activeSearchInputRef = searchInputRef || localSearchInputRef;
+  const knownIdsRef = useRef(new Set());
+  const listContainerRef = useRef(null);
+  const scrollRafRef = useRef(null);
+  const [virtualScroll, setVirtualScroll] = useState({ scrollTop: 0, clientHeight: 0 });
   const itemKeysRef = useRef(new WeakMap());
   const itemKeySequenceRef = useRef(0);
   const getStableItemKey = (item, prefix) => {
@@ -342,6 +369,10 @@ const LearningManager = memo(function LearningManager({
     return () => {
       mountedRef.current = false;
       clearSearchDebounce();
+      if (scrollRafRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(scrollRafRef.current);
+        scrollRafRef.current = null;
+      }
     };
   }, [clearSearchDebounce]);
 
@@ -364,6 +395,16 @@ const LearningManager = memo(function LearningManager({
   }, [searchInput, debouncedQuery, clearSearchDebounce]);
 
   const pageKey = `${debouncedQuery}::${sourceFilter}::${categoryFilter}`;
+  const [bookmarkState, setBookmarkState] = useState(() => ({
+    key: pageKey,
+    bookmark: onLoadPage ? loadKnowledgeBookmark(pageKey) : null,
+  }));
+  const [resumedPageKey, setResumedPageKey] = useState(null);
+  const resumedFromBookmark = resumedPageKey === pageKey;
+  const savedBookmark = bookmarkState.key === pageKey
+    ? bookmarkState.bookmark
+    : (onLoadPage ? loadKnowledgeBookmark(pageKey) : null);
+
   const buildPageRequest = useCallback((afterId = null) => {
     const params = { query: debouncedQuery, limit: PAGE_SIZE, afterId };
     if (sourceFilter !== 'learned') params.source = sourceFilter;
@@ -406,9 +447,13 @@ const LearningManager = memo(function LearningManager({
     onLoadPage(buildPageRequest(null))
       .then((page) => {
         if (cancelled || !mountedRef.current || pageRequestRef.current !== requestId) return;
+        setResumedPageKey(null);
+        setBookmarkState({ key: pageKey, bookmark: loadKnowledgeBookmark(pageKey) });
+        const nextRecords = page.records || [];
+        knownIdsRef.current = new Set(nextRecords.map((item) => item.id));
         setPageState({
           key: pageKey,
-          records: page.records || [],
+          records: nextRecords,
           nextCursor: page.nextCursor || null,
           hasMore: Boolean(page.hasMore),
           loading: false,
@@ -417,6 +462,7 @@ const LearningManager = memo(function LearningManager({
       })
       .catch((error) => {
         if (cancelled || !mountedRef.current || pageRequestRef.current !== requestId) return;
+        knownIdsRef.current = new Set();
         setPageState({
           key: pageKey,
           records: [],
@@ -436,18 +482,48 @@ const LearningManager = memo(function LearningManager({
   const loadMore = useCallback(async () => {
     if (!onLoadPage || !pageHasMore || pageLoading || !pageCursor) return;
     const requestId = pageRequestRef.current;
+    const baseLoadedCount = pageRecords.length;
     setPageState((current) => current.key === pageKey
       ? { ...current, loading: true, error: '' }
       : current);
     try {
       const page = await onLoadPage(buildPageRequest(pageCursor));
       if (!mountedRef.current || pageRequestRef.current !== requestId) return;
+      const pageItems = page.records || [];
+      if (knownIdsRef.current.size !== baseLoadedCount) {
+        knownIdsRef.current = new Set(pageRecords.map((item) => item.id));
+      }
+      const uniqueIncoming = [];
+      for (const item of pageItems) {
+        if (!knownIdsRef.current.has(item.id)) {
+          knownIdsRef.current.add(item.id);
+          uniqueIncoming.push(item);
+        }
+      }
+      const nextLoadedCount = baseLoadedCount + uniqueIncoming.length;
+      const lastLoadedId = uniqueIncoming.length
+        ? uniqueIncoming[uniqueIncoming.length - 1].id
+        : (pageRecords.length ? pageRecords[pageRecords.length - 1].id : pageCursor);
+      const bookmarkCursor = page.nextCursor || pageCursor;
+      const bookmarkPayload = {
+        nextCursor: bookmarkCursor,
+        hasMore: Boolean(page.hasMore),
+        loadedCount: (savedBookmark && resumedFromBookmark ? savedBookmark.loadedCount : 0) +
+          (resumedFromBookmark ? uniqueIncoming.length : nextLoadedCount),
+        lastId: lastLoadedId,
+      };
+      if (bookmarkCursor) {
+        saveKnowledgeBookmark(pageKey, bookmarkPayload);
+        setBookmarkState({
+          key: pageKey,
+          bookmark: loadKnowledgeBookmark(pageKey) || bookmarkPayload,
+        });
+      }
       setPageState((current) => {
         if (current.key !== pageKey) return current;
-        const knownIds = new Set(current.records.map((item) => item.id));
         return {
           ...current,
-          records: [...current.records, ...(page.records || []).filter((item) => !knownIds.has(item.id))],
+          records: [...current.records, ...uniqueIncoming],
           nextCursor: page.nextCursor || null,
           hasMore: Boolean(page.hasMore),
           loading: false,
@@ -464,7 +540,65 @@ const LearningManager = memo(function LearningManager({
         }
         : current);
     }
-  }, [onLoadPage, pageHasMore, pageLoading, pageCursor, pageKey, buildPageRequest]);
+  }, [onLoadPage, pageHasMore, pageLoading, pageCursor, pageKey, buildPageRequest, pageRecords, savedBookmark, resumedFromBookmark]);
+
+  const resumeFromBookmark = useCallback(async () => {
+    if (!onLoadPage || pageLoading || !savedBookmark?.nextCursor) return;
+    const requestId = ++pageRequestRef.current;
+    const targetCursor = savedBookmark.nextCursor;
+    setPageState((current) => ({
+      ...current,
+      key: pageKey,
+      loading: true,
+      error: '',
+    }));
+    try {
+      const page = await onLoadPage(buildPageRequest(targetCursor));
+      if (!mountedRef.current || pageRequestRef.current !== requestId) return;
+      const nextRecords = page.records || [];
+      knownIdsRef.current = new Set(nextRecords.map((item) => item.id));
+      setResumedPageKey(pageKey);
+      if (page.nextCursor) {
+        saveKnowledgeBookmark(pageKey, {
+          nextCursor: page.nextCursor,
+          hasMore: Boolean(page.hasMore),
+          loadedCount: (savedBookmark.loadedCount || 0) + nextRecords.length,
+          lastId: nextRecords.length ? nextRecords[nextRecords.length - 1].id : targetCursor,
+        });
+        setBookmarkState({ key: pageKey, bookmark: loadKnowledgeBookmark(pageKey) });
+      }
+      setPageState({
+        key: pageKey,
+        records: nextRecords,
+        nextCursor: page.nextCursor || null,
+        hasMore: Boolean(page.hasMore),
+        loading: false,
+        error: '',
+      });
+    } catch (error) {
+      if (!mountedRef.current || pageRequestRef.current !== requestId) return;
+      setPageState((current) => ({
+        ...current,
+        key: pageKey,
+        loading: false,
+        error: formatErrorMessage(error, 'Không đọc tiếp được từ dấu trang.'),
+      }));
+    }
+  }, [onLoadPage, pageLoading, savedBookmark, pageKey, buildPageRequest]);
+
+  const handleClearBookmark = useCallback(() => {
+    clearKnowledgeBookmark(pageKey);
+    setBookmarkState({ key: pageKey, bookmark: null });
+    if (resumedFromBookmark) {
+      setResumedPageKey(null);
+      setPageRevision((revision) => revision + 1);
+    }
+  }, [pageKey, resumedFromBookmark]);
+
+  const handleRestartFromBeginning = useCallback(() => {
+    setResumedPageKey(null);
+    setPageRevision((revision) => revision + 1);
+  }, []);
 
   const filtered = useMemo(() => {
     if (onLoadPage) return pageRecords;
@@ -474,22 +608,80 @@ const LearningManager = memo(function LearningManager({
       if (!matchesSourceFilter(item, sourceFilter)) return false;
       if (categoryFilter !== 'all' && !matchesRecordCategory(item, categoryFilter)) return false;
       if (!normalizedQuery) return true;
-      const searchableText = [
-        item.question,
-        item.answer,
-        ...(Array.isArray(item.keywords) ? item.keywords : []),
-      ].join(' ');
-      return normalizeSearchText(searchableText).includes(normalizedQuery);
+      return getNormalizedRecordSearchText(item).includes(normalizedQuery);
     });
   }, [learned, debouncedQuery, sourceFilter, categoryFilter, onLoadPage, pageRecords]);
 
+  const shouldVirtualizeList = filtered.length > VIRTUALIZE_THRESHOLD;
+
+  const handleVirtualScroll = useCallback((event) => {
+    const target = event.currentTarget;
+    if (!shouldVirtualizeList) return;
+    const nextTop = target.scrollTop;
+    const nextHeight = target.clientHeight;
+    const update = () => {
+      scrollRafRef.current = null;
+      if (!mountedRef.current) return;
+      setVirtualScroll((prev) => (
+        Math.abs(prev.scrollTop - nextTop) < 8 && prev.clientHeight === nextHeight
+          ? prev
+          : { scrollTop: nextTop, clientHeight: nextHeight }
+      ));
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      if (scrollRafRef.current !== null) {
+        cancelAnimationFrame(scrollRafRef.current);
+      }
+      scrollRafRef.current = requestAnimationFrame(update);
+    } else {
+      update();
+    }
+  }, [shouldVirtualizeList]);
+
+  useEffect(() => {
+    if (!shouldVirtualizeList || !listContainerRef.current) return;
+    const container = listContainerRef.current;
+    setVirtualScroll({
+      scrollTop: container.scrollTop || 0,
+      clientHeight: container.clientHeight || 0,
+    });
+  }, [shouldVirtualizeList, filtered.length]);
+
+  const virtualWindow = useMemo(() => {
+    const total = filtered.length;
+    if (!shouldVirtualizeList) {
+      return { start: 0, end: total, topSpacer: 0, bottomSpacer: 0, items: filtered };
+    }
+    const { scrollTop, clientHeight } = virtualScroll;
+    const start = clientHeight > 0
+      ? Math.max(0, Math.floor(scrollTop / VIRTUAL_ITEM_ESTIMATE_PX) - VIRTUAL_OVERSCAN)
+      : 0;
+    const end = clientHeight > 0
+      ? Math.min(total, Math.ceil((scrollTop + clientHeight) / VIRTUAL_ITEM_ESTIMATE_PX) + VIRTUAL_OVERSCAN)
+      : Math.min(total, VIRTUAL_FALLBACK_WINDOW);
+    const items = filtered.slice(start, end);
+    if (editing) {
+      const editIndex = filtered.findIndex((item) => item.id === editing);
+      if (editIndex !== -1 && (editIndex < start || editIndex >= end)) {
+        items.push(filtered[editIndex]);
+      }
+    }
+    return {
+      start,
+      end,
+      topSpacer: start * VIRTUAL_ITEM_ESTIMATE_PX,
+      bottomSpacer: Math.max(0, total - end) * VIRTUAL_ITEM_ESTIMATE_PX,
+      items,
+    };
+  }, [filtered, shouldVirtualizeList, virtualScroll, editing]);
+
   const availableCategories = useMemo(() => {
     const categories = new Set(BASE_CATEGORIES);
-    for (const item of pageRecords) categories.add(getRecordCategory(item));
-    for (const item of learned) categories.add(getRecordCategory(item));
+    const sourceList = onLoadPage ? pageRecords : learned;
+    for (const item of sourceList) categories.add(getRecordCategory(item));
     if (categoryFilter !== 'all') categories.add(categoryFilter);
     return [...categories];
-  }, [pageRecords, learned, categoryFilter]);
+  }, [pageRecords, learned, categoryFilter, onLoadPage]);
 
   const hasActiveFilter = Boolean(searchInput.trim() || debouncedQuery.trim()) ||
     sourceFilter !== 'learned' ||
@@ -606,9 +798,12 @@ const LearningManager = memo(function LearningManager({
       return Promise.resolve();
     }
     return runMutation(() => onClearAll(), () => {
+      clearKnowledgeBookmark(null);
+      setBookmarkState({ key: pageKey, bookmark: null });
+      setResumedPageKey(null);
       refreshActivePage();
     });
-  }, [onClearAll, refreshActivePage, runMutation]);
+  }, [onClearAll, pageKey, refreshActivePage, runMutation]);
 
   const removeEmbeddingModel = useCallback(async () => {
     if (window.confirm('Gỡ mô hình embedding và chỉ mục vector pretrained? Kiến thức của bạn vẫn được giữ nguyên.')) {
@@ -990,41 +1185,102 @@ const LearningManager = memo(function LearningManager({
                 </div>
               </div>
 
+              {onLoadPage && savedBookmark?.nextCursor && savedBookmark.nextCursor !== pageCursor && !resumedFromBookmark && (
+                <div
+                  role="region"
+                  aria-label="Dấu trang đọc tiếp"
+                  className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-3 py-2 text-xs"
+                >
+                  <span className="flex items-center gap-1.5 text-[var(--text-secondary)]">
+                    <Bookmark size={14} className="shrink-0 text-[var(--accent-light)]" />
+                    <span>
+                      Đã lưu dấu trang ({formatLocaleCount(savedBookmark.loadedCount || PAGE_SIZE)} mục)
+                    </span>
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={resumeFromBookmark}
+                      disabled={pageLoading}
+                      className={`rounded-lg bg-[var(--accent-strong)] px-2.5 py-1 font-semibold text-white hover:opacity-90 active:scale-[0.98] ${GPU_TRANSITION_CLASS} disabled:opacity-50`}
+                    >
+                      Đọc tiếp từ dấu trang
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleClearBookmark}
+                      className={`rounded-lg border border-[var(--border)] px-2 py-1 text-[var(--text-muted)] hover:opacity-90 ${GPU_TRANSITION_CLASS}`}
+                    >
+                      Xóa dấu trang
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {onLoadPage && resumedFromBookmark && (
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-2 text-xs text-[var(--text-secondary)]">
+                  <span className="flex items-center gap-1.5">
+                    <Bookmark size={14} className="shrink-0 text-[var(--accent-light)]" />
+                    <span>Đang xem tiếp từ dấu trang đã lưu</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleRestartFromBeginning}
+                    className={`rounded-lg border border-[var(--border)] px-2.5 py-1 font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] ${GPU_TRANSITION_CLASS}`}
+                  >
+                    Quay lại trang đầu
+                  </button>
+                </div>
+              )}
+
               {pageError && <p role="alert" className="mb-3 rounded-lg border border-[var(--danger-border)] bg-[var(--danger-soft)] p-3 text-sm text-[var(--danger)]">{pageError}</p>}
               {pageLoading && filtered.length === 0 ? (
                 <EmptyState>Đang tải kiến thức...</EmptyState>
               ) : filtered.length === 0 ? (
                 <EmptyState>Chưa có kiến thức phù hợp.</EmptyState>
               ) : (
-                <div className="space-y-3">
-                  {filtered.map((item) => {
-                    const isItemEditing = editing === item.id;
-                    return (
-                      <KnowledgeItem
-                        key={item.id}
-                        item={item}
-                        isEditing={isItemEditing}
-                        editQuestion={isItemEditing ? question : ''}
-                        editAnswer={isItemEditing ? answer : ''}
-                        showEditPreview={isItemEditing ? showEditPreview : false}
-                        previewKeywords={isItemEditing ? previewKeywords : EMPTY_KEYWORDS}
-                        versions={versionRecords[item.id] ?? null}
-                        isVersionLoading={Boolean(versionLoading[item.id])}
-                        versionError={versionErrors[item.id] || ''}
-                        canLoadVersions={Boolean(onLoadVersions)}
-                        canRestoreVersion={Boolean(onRestoreVersion)}
-                        onStartEdit={startEdit}
-                        onCancelEdit={cancelEdit}
-                        onEditQuestionChange={setQuestion}
-                        onEditAnswerChange={setAnswer}
-                        onToggleEditPreview={toggleEditPreview}
-                        onSaveEdit={saveEdit}
-                        onDelete={deleteItem}
-                        onToggleVersions={toggleVersions}
-                        onRestoreVersionItem={handleRestoreVersionItem}
-                      />
-                    );
-                  })}
+                <div
+                  ref={listContainerRef}
+                  onScroll={shouldVirtualizeList ? handleVirtualScroll : undefined}
+                  data-virtualized={shouldVirtualizeList ? 'true' : 'false'}
+                  className={shouldVirtualizeList ? 'max-h-[60vh] overflow-y-auto pr-1' : undefined}
+                >
+                  {virtualWindow.topSpacer > 0 && (
+                    <div aria-hidden="true" style={{ height: `${virtualWindow.topSpacer}px` }} />
+                  )}
+                  <div className="space-y-3">
+                    {virtualWindow.items.map((item) => {
+                      const isItemEditing = editing === item.id;
+                      return (
+                        <KnowledgeItem
+                          key={item.id}
+                          item={item}
+                          isEditing={isItemEditing}
+                          editQuestion={isItemEditing ? question : ''}
+                          editAnswer={isItemEditing ? answer : ''}
+                          showEditPreview={isItemEditing ? showEditPreview : false}
+                          previewKeywords={isItemEditing ? previewKeywords : EMPTY_KEYWORDS}
+                          versions={versionRecords[item.id] ?? null}
+                          isVersionLoading={Boolean(versionLoading[item.id])}
+                          versionError={versionErrors[item.id] || ''}
+                          canLoadVersions={Boolean(onLoadVersions)}
+                          canRestoreVersion={Boolean(onRestoreVersion)}
+                          onStartEdit={startEdit}
+                          onCancelEdit={cancelEdit}
+                          onEditQuestionChange={setQuestion}
+                          onEditAnswerChange={setAnswer}
+                          onToggleEditPreview={toggleEditPreview}
+                          onSaveEdit={saveEdit}
+                          onDelete={deleteItem}
+                          onToggleVersions={toggleVersions}
+                          onRestoreVersionItem={handleRestoreVersionItem}
+                        />
+                      );
+                    })}
+                  </div>
+                  {virtualWindow.bottomSpacer > 0 && (
+                    <div aria-hidden="true" style={{ height: `${virtualWindow.bottomSpacer}px` }} />
+                  )}
                 </div>
               )}
               {onLoadPage && pageHasMore && (
@@ -1399,6 +1655,8 @@ export function useLearningManagement({ appendBotReply, clearExportReview }) {
         ...version.content,
         id: version.recordId,
         status: 'approved',
+        verified: false,
+        conflictResolution: null,
         updatedAt: new Date().toISOString(),
       });
       const { historySaved } = await commitLearningHistoryAndRefresh({
@@ -1495,6 +1753,8 @@ export function useLearningManagement({ appendBotReply, clearExportReview }) {
       question,
       answer,
       keywords: normalizeRecordKeywords([], { fallbackText: question }),
+      verified: false,
+      conflictResolution: null,
       updatedAt: new Date().toISOString(),
     };
     try {

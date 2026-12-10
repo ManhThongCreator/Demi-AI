@@ -94,6 +94,25 @@ export function areQuestionsEquivalent(left, right) {
   return String(left ?? '').trim() === String(right ?? '').trim();
 }
 
+export function isPrimaryKeywordList(keywords) {
+  if (!Array.isArray(keywords) || keywords.length <= 1) return true;
+  const firstTokens = extractKeywords(keywords[0]);
+  if (/\s/.test(keywords[0]) || firstTokens.length >= 2) {
+    return true;
+  }
+  const firstToken = firstTokens[0] || '';
+  let hasDistinctToken = false;
+  for (let index = 1; index < keywords.length; index += 1) {
+    if (/\s/.test(keywords[index])) return true;
+    const kwTokens = extractKeywords(keywords[index]);
+    if (kwTokens.length >= 2) return true;
+    if (kwTokens.length === 1 && kwTokens[0] !== firstToken) {
+      hasDistinctToken = true;
+    }
+  }
+  return !hasDistinctToken;
+}
+
 export function getRecordDisplayQuestion(record) {
   if (!record || typeof record !== 'object') return '';
   const keywords = Array.isArray(record.keywords)
@@ -103,14 +122,18 @@ export function getRecordDisplayQuestion(record) {
     : [];
   const rawQuestion = typeof record.question === 'string' ? record.question.trim() : '';
   if (rawQuestion) {
-    // Heal records whose stored question was previously synthesized by joining all keywords.
-    if (keywords.length > 1 && rawQuestion === keywords.join(' ')) {
+    // Heal records whose stored question was previously synthesized by joining
+    // a primary phrase/question followed by its trailing keywords/tokens.
+    if (keywords.length > 1 && rawQuestion === keywords.join(' ') && isPrimaryKeywordList(keywords)) {
       return keywords[0];
     }
     return rawQuestion;
   }
   const rawTitle = typeof record.title === 'string' ? record.title.trim() : '';
   if (rawTitle) return rawTitle;
+  if (keywords.length > 1 && !isPrimaryKeywordList(keywords)) {
+    return keywords.join(' ');
+  }
   return keywords[0] || '';
 }
 
@@ -204,6 +227,127 @@ export function createAbortError(message = 'Thao tác đã bị hủy.') {
   return error;
 }
 
+export function yieldToMainThread() {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+export function sanitizeWellFormedString(value) {
+  if (typeof value !== 'string') return '';
+  return typeof value.toWellFormed === 'function' ? value.toWellFormed() : value;
+}
+
+export function makeCompositeKey(...parts) {
+  let key = '';
+  for (let index = 0; index < parts.length; index += 1) {
+    const str = String(parts[index] ?? '');
+    if (index > 0) key += '|';
+    key += `${str.length}:${str}`;
+  }
+  return key;
+}
+
+export function assertValidUploadFile(file, {
+  emptyMessage = 'Tệp rỗng hoặc không có dữ liệu.',
+  maxBytes = Infinity,
+  maxBytesMessage = 'Tệp vượt quá dung lượng cho phép.',
+} = {}) {
+  if (!file || typeof file.size !== 'number' || file.size <= 0) {
+    throw new Error(emptyMessage);
+  }
+  if (Number.isFinite(maxBytes) && file.size > maxBytes) {
+    throw new Error(maxBytesMessage);
+  }
+  return file;
+}
+
+export async function readFileUtf8Text(file, {
+  signal = undefined,
+  invalidUtf8Message = 'Tệp không phải UTF-8 hợp lệ.',
+  chunkYieldInterval = 4,
+} = {}) {
+  if (signal?.aborted) throw createAbortError();
+  if (!file) throw new TypeError('Cần chọn tệp hợp lệ.');
+
+  if (typeof file.stream === 'function') {
+    const reader = file.stream().getReader();
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    let text = '';
+    let chunkCount = 0;
+    try {
+      while (true) {
+        if (signal?.aborted) throw createAbortError();
+        const { value, done } = await reader.read();
+        try {
+          if (value && value.byteLength > 0) {
+            text += decoder.decode(value, { stream: !done });
+          } else if (done) {
+            text += decoder.decode();
+          }
+        } catch {
+          throw new Error(invalidUtf8Message);
+        }
+        if (done) break;
+        chunkCount += 1;
+        if (chunkYieldInterval > 0 && chunkCount % chunkYieldInterval === 0) {
+          await yieldToMainThread();
+        }
+      }
+      return text;
+    } finally {
+      reader.releaseLock?.();
+    }
+  }
+
+  if (typeof file.arrayBuffer === 'function') {
+    const buffer = await file.arrayBuffer();
+    if (signal?.aborted) throw createAbortError();
+    try {
+      return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+    } catch {
+      throw new Error(invalidUtf8Message);
+    }
+  }
+
+  if (typeof file.text === 'function') {
+    const text = await file.text();
+    if (signal?.aborted) throw createAbortError();
+    return text;
+  }
+
+  throw new TypeError('Tệp không hỗ trợ đọc nội dung.');
+}
+
+export async function normalizeRecordsChunked(
+  records,
+  normalizer,
+  { chunkSize = 200, signal = undefined } = {},
+) {
+  if (!Array.isArray(records)) {
+    throw new TypeError('Danh sách bản ghi phải là một mảng.');
+  }
+  const total = records.length;
+  if (total === 0) return [];
+  if (total <= chunkSize) {
+    const out = new Array(total);
+    for (let index = 0; index < total; index += 1) {
+      out[index] = normalizer(records[index], index);
+    }
+    return out;
+  }
+  const out = new Array(total);
+  for (let start = 0; start < total; start += chunkSize) {
+    if (signal?.aborted) throw createAbortError();
+    const end = Math.min(total, start + chunkSize);
+    for (let index = start; index < end; index += 1) {
+      out[index] = normalizer(records[index], index);
+    }
+    if (end < total) {
+      await yieldToMainThread();
+    }
+  }
+  return out;
+}
+
 export const KNOWLEDGE_SOURCES = Object.freeze(['bundled', 'custom', 'learned', 'pack']);
 export const KNOWLEDGE_VERSION_STATUSES = Object.freeze(['active', 'superseded']);
 export const KNOWLEDGE_REVIEW_STATUSES = Object.freeze(['pending_review', 'accepted', 'rejected', 'stale']);
@@ -278,13 +422,30 @@ export function isValidReviewProposal(proposal) {
   );
 }
 
+export function getRecordSearchableText(record, {
+  includeAnswer = true,
+  includeAliases = true,
+  includeKeywords = true,
+} = {}) {
+  if (!record || typeof record !== 'object') return '';
+  const parts = [];
+  if (record.question) parts.push(record.question);
+  if (includeAnswer && record.answer) parts.push(record.answer);
+  if (includeAliases && Array.isArray(record.aliases) && record.aliases.length) {
+    for (let i = 0; i < record.aliases.length; i += 1) {
+      if (record.aliases[i]) parts.push(record.aliases[i]);
+    }
+  }
+  if (includeKeywords && Array.isArray(record.keywords) && record.keywords.length) {
+    for (let i = 0; i < record.keywords.length; i += 1) {
+      if (record.keywords[i]) parts.push(record.keywords[i]);
+    }
+  }
+  return parts.join(' ');
+}
+
 export function getRecordEmbeddingInput(record) {
-  return [
-    record?.question || '',
-    record?.answer || '',
-    ...(Array.isArray(record?.aliases) ? record.aliases : []),
-    ...(Array.isArray(record?.keywords) ? record.keywords : []),
-  ].join(' ');
+  return getRecordSearchableText(record, { includeAnswer: true, includeAliases: true, includeKeywords: true });
 }
 
 export function stripDerivedRecordFields(record, extraKeys = []) {
@@ -335,7 +496,7 @@ export function collectUniqueApprovedRecords(groups, source = null, predicate = 
     for (const record of group) {
       if (!record || record.status !== 'approved' || (source && record.source !== source)) continue;
       if (predicate && !predicate(record)) continue;
-      unique.set(JSON.stringify([record.source, record.id]), record);
+      unique.set(makeCompositeKey(record.source, record.id), record);
     }
   }
   return [...unique.values()];
@@ -389,12 +550,7 @@ export function matchesRecordSearchQuery(
   normalizedQuery,
   foldedQuery = normalizeSearchText(normalizedQuery),
 ) {
-  const searchable = [
-    record.question,
-    record.answer,
-    ...(Array.isArray(record.keywords) ? record.keywords : []),
-    ...(Array.isArray(record.aliases) ? record.aliases : []),
-  ].join(' ');
+  const searchable = getRecordSearchableText(record, { includeAnswer: true, includeAliases: true, includeKeywords: true });
   return normalizeText(searchable).includes(normalizedQuery) ||
     normalizeSearchText(searchable).includes(foldedQuery);
 }
@@ -596,10 +752,10 @@ export function mergeHybridRankedCandidates(vectorResults, lexicalRecords, maxCa
   const merged = new Map();
   for (const item of vectorResults) {
     const record = item.record;
-    merged.set(JSON.stringify([record.source, record.id]), record);
+    merged.set(makeCompositeKey(record.source, record.id), record);
   }
   for (const record of lexicalRecords) {
-    const identity = JSON.stringify([record.source, record.id]);
+    const identity = makeCompositeKey(record.source, record.id);
     if (!merged.has(identity)) merged.set(identity, record);
   }
   return [...merged.values()].slice(0, maxCandidates);
@@ -766,14 +922,16 @@ export function normalizeKnowledgeRecordBase(record, source = 'pack', {
     throw new Error(messages.invalidId || 'Bản ghi kiến thức cần ID hợp lệ (tối đa 160 ký tự).');
   }
 
-  const question = typeof record.question === 'string' && record.question.trim()
+  const rawQuestion = typeof record.question === 'string' && record.question.trim()
     ? record.question.trim()
     : (typeof record.title === 'string' && record.title.trim()
       ? record.title.trim()
       : (Array.isArray(record.keywords) ? record.keywords.join(' ').trim() : ''));
-  const answer = typeof record.answer === 'string'
+  const rawAnswer = typeof record.answer === 'string'
     ? record.answer.trim()
     : (typeof record.content === 'string' ? record.content.trim() : '');
+  const question = sanitizeWellFormedString(rawQuestion);
+  const answer = sanitizeWellFormedString(rawAnswer);
   if (!question || question.length > 5000) {
     throw new Error(
       messages.invalidQuestion?.(id) || `Bản ghi "${id}" cần câu hỏi hoặc tiêu đề (tối đa 5.000 ký tự).`,

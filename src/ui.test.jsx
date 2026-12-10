@@ -20,7 +20,9 @@ import {
 import { deleteKnowledgeDatabase } from './infrastructure/database/knowledgeDatabase.js';
 import {
   CHAT_STORAGE_KEY,
+  KNOWLEDGE_BOOKMARK_KEY,
   UNKNOWN_QUESTIONS_KEY,
+  loadKnowledgeBookmark,
   loadLearningSettings,
   saveLearningSettings,
 } from './utils/chatStorage.js';
@@ -2736,6 +2738,98 @@ describe('upgraded UX features (citations, shortcuts, filters, preview, backup c
     });
 
     expect(screen.getByRole('alert').textContent).toContain('Không ghi được phiên bản khôi phục');
+  });
+
+  it('persists knowledge browser bookmarks on loadMore and resumes from the saved cursor without re-reading earlier pages', async () => {
+    window.localStorage.clear();
+    const makeRecord = (id, label) => ({
+      id,
+      question: `Câu hỏi ${label}`,
+      answer: `Trả lời ${label}`,
+      keywords: [label],
+      status: 'approved',
+    });
+
+    const onLoadPage = vi.fn().mockImplementation(async ({ afterId }) => {
+      if (afterId === null) {
+        return {
+          records: [makeRecord('rec-1', 'trang 1')],
+          nextCursor: 'cursor-page-2',
+          hasMore: true,
+        };
+      }
+      if (afterId === 'cursor-page-2') {
+        return {
+          records: [makeRecord('rec-2', 'trang 2')],
+          nextCursor: 'cursor-page-3',
+          hasMore: true,
+        };
+      }
+      if (afterId === 'cursor-page-3') {
+        return {
+          records: [makeRecord('rec-3', 'trang 3')],
+          nextCursor: null,
+          hasMore: false,
+        };
+      }
+      return { records: [], nextCursor: null, hasMore: false };
+    });
+
+    const { unmount } = renderLearningManager({ onLoadPage, learnedTotal: 3 });
+    expect(await screen.findByText('Câu hỏi trang 1')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tải thêm kiến thức' }));
+    expect(await screen.findByText('Câu hỏi trang 2')).toBeTruthy();
+
+    const saved = loadKnowledgeBookmark('::learned::all');
+    expect(saved?.nextCursor).toBe('cursor-page-3');
+    expect(saved?.loadedCount).toBe(2);
+    unmount();
+
+    // Reopen LearningManager: loads page 1 for compatibility, offers instant bookmark resume to cursor-page-3
+    onLoadPage.mockClear();
+    renderLearningManager({ onLoadPage, learnedTotal: 3 });
+    expect(await screen.findByText('Câu hỏi trang 1')).toBeTruthy();
+    const resumeBtn = screen.getByRole('button', { name: 'Đọc tiếp từ dấu trang' });
+    fireEvent.click(resumeBtn);
+
+    expect(await screen.findByText('Câu hỏi trang 3')).toBeTruthy();
+    expect(onLoadPage).toHaveBeenLastCalledWith({
+      query: '',
+      limit: 50,
+      afterId: 'cursor-page-3',
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Quay lại trang đầu' }));
+    expect(await screen.findByText('Câu hỏi trang 1')).toBeTruthy();
+    const clearBookmarkBtn = screen.getByRole('button', { name: 'Xóa dấu trang' });
+    fireEvent.click(clearBookmarkBtn);
+    expect(window.localStorage.getItem(KNOWLEDGE_BOOKMARK_KEY)).toBeNull();
+  });
+
+  it('virtualizes large knowledge lists (>60 items) while keeping search and editing functional', () => {
+    const largeLearned = Array.from({ length: 120 }, (_, index) => ({
+      id: `virt-${index}`,
+      question: `Câu hỏi ảo hóa số ${index + 1}`,
+      answer: `Nội dung ${index + 1}`,
+      keywords: [`tag-${index + 1}`],
+      status: 'approved',
+    }));
+
+    const { container } = renderLearningManager({ learned: largeLearned });
+    const virtualContainer = container.querySelector('[data-virtualized="true"]');
+    expect(virtualContainer).toBeTruthy();
+    const renderedArticles = virtualContainer.querySelectorAll('article');
+    expect(renderedArticles.length).toBeGreaterThan(0);
+    expect(renderedArticles.length).toBeLessThan(120);
+    expect(screen.getByText('Câu hỏi ảo hóa số 1')).toBeTruthy();
+
+    const searchInput = screen.getByPlaceholderText('Tìm câu hỏi, câu trả lời, từ khóa...');
+    fireEvent.change(searchInput, {
+      target: { value: 'số 115' },
+    });
+    fireEvent.keyDown(searchInput, { key: 'Enter' });
+    expect(screen.getByText('Câu hỏi ảo hóa số 115')).toBeTruthy();
   });
 });
 

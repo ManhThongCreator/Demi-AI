@@ -5,6 +5,7 @@ import {
   mergePretrainedEmbeddingSnapshot,
   normalizeCategoryFilter,
   normalizeKnowledgeRecordBase,
+  normalizeRecordsChunked,
   normalizeText,
 } from '../../utils/textNormalization.js';
 import { getOfflineVectorKeys } from '../../engines/retrieval/offlineEmbedding.js';
@@ -394,7 +395,9 @@ export async function putKnowledgeRecords(records, {
 
   const normalized = prenormalized
     ? records
-    : records.map((record) => normalizeKnowledgeRecord(record, source));
+    : await normalizeRecordsChunked(records, (record) => normalizeKnowledgeRecord(record, source), {
+      chunkSize: 200,
+    });
   if (!prenormalized) {
     const ids = new Set();
     for (const record of normalized) {
@@ -596,13 +599,31 @@ export async function deleteKnowledgeRecord(id, { source = 'learned' } = {}) {
   return writeRepo.deleteKnowledgeRecord(id, { source });
 }
 
+export async function deleteKnowledgeRecords(ids, {
+  source = 'learned',
+  batchSize = KNOWLEDGE_BATCH_SIZE,
+} = {}) {
+  if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string' || !id.trim())) {
+    throw new TypeError('Danh sách ID kiến thức cần xóa không hợp lệ.');
+  }
+  assertKnowledgeSource(source);
+  if (!ids.length) return 0;
+  const database = await openKnowledgeDatabase();
+  const { writeRepo } = await resolveGenerationRepositories(database);
+  return writeRepo.deleteKnowledgeRecords(ids, { source, batchSize });
+}
+
 export async function replaceKnowledgeSource(source, records) {
   assertKnowledgeSource(source);
   if (!Array.isArray(records)) {
     throw new TypeError('Danh sách kiến thức phải là một mảng.');
   }
 
-  const normalized = records.map((record) => normalizeKnowledgeRecord(record, source));
+  const normalized = await normalizeRecordsChunked(
+    records,
+    (record) => normalizeKnowledgeRecord(record, source),
+    { chunkSize: 200 },
+  );
   const ids = new Set();
   for (const record of normalized) {
     if (ids.has(record.id)) throw new Error(`ID bị trùng trong nguồn ${source}: ${record.id}.`);
@@ -622,8 +643,10 @@ export async function replaceKnowledgePack(packId, records) {
     throw new TypeError('Danh sách bản ghi trong gói phải là một mảng.');
   }
 
-  const normalized = records.map((record) =>
-    normalizeKnowledgeRecord({ ...record, packId }, 'pack')
+  const normalized = await normalizeRecordsChunked(
+    records,
+    (record) => normalizeKnowledgeRecord({ ...record, packId }, 'pack'),
+    { chunkSize: 200 },
   );
   const ids = new Set();
   for (const record of normalized) {

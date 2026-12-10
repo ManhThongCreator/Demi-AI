@@ -1,5 +1,5 @@
 import {
-  deleteKnowledgeRecord,
+  deleteKnowledgeRecords,
   getKnowledgeMetadata,
   getKnowledgeRecordsByIds,
   putKnowledgeRecords,
@@ -18,16 +18,21 @@ import {
   getKnowledgeOverrides,
   parseKnowledgeFile,
   resolveKnowledgeExportConflicts,
+  saveFileImportBookmark,
 } from '../../utils/chatStorage.js';
 import {
+  assertValidUploadFile,
   formatErrorMessage,
   formatLocaleCount,
   getRecordDisplayQuestion,
   isSkipConflictResolution,
+  makeCompositeKey,
   normalizeRecordVerification,
   normalizeText,
   pickRecordVerification,
+  readFileUtf8Text,
   stampVerifiedRecord,
+  yieldToMainThread,
 } from '../../utils/textNormalization.js';
 import { sha256Hex } from '../../infrastructure/database/legacyKnowledgeWriteBarrier.js';
 export { sha256Hex };
@@ -71,10 +76,6 @@ function buildExportVerificationOptions(baseData, entries) {
   return { baseIds, learnedIds };
 }
 
-async function yieldExportChunk() {
-  await new Promise((resolve) => setTimeout(resolve, 0));
-}
-
 function stampExportedEntry(entry, resolutionActionById, baseIds, learnedIds) {
   if (!entry || typeof entry !== 'object') return entry;
   const { verified, conflictResolution } = normalizeRecordVerification(entry);
@@ -116,7 +117,7 @@ async function stampExportedQaDataAsync(
   for (let index = 0; index < qaData.length; index += 1) {
     stamped[index] = stampExportedEntry(qaData[index], resolutionActionById, baseIds, learnedIds);
     if ((index + 1) % chunkSize === 0 && index + 1 < qaData.length) {
-      await yieldExportChunk();
+      await yieldToMainThread();
     }
   }
   return stamped;
@@ -302,9 +303,18 @@ export function parseKnowledgePackJsonl(text, manifest) {
   const records = [];
   const ids = new Set();
   const fingerprints = new Set();
-  const lines = text.split(/\r?\n/);
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index].trim();
+  let cursor = 0;
+  let lineIndex = 0;
+  while (cursor <= text.length) {
+    const nextNewline = text.indexOf('\n', cursor);
+    const lineEnd = nextNewline === -1 ? text.length : nextNewline;
+    const rawSlice = lineEnd > cursor && text.charCodeAt(lineEnd - 1) === 13
+      ? text.slice(cursor, lineEnd - 1)
+      : text.slice(cursor, lineEnd);
+    const line = rawSlice.trim();
+    const index = lineIndex;
+    lineIndex += 1;
+    cursor = nextNewline === -1 ? text.length + 1 : nextNewline + 1;
     if (!line) continue;
     let record;
     try {
@@ -397,7 +407,7 @@ export async function installKnowledgePack({ manifest, file }) {
 }
 
 function resolutionPairKey(question, answer) {
-  return JSON.stringify([normalizeText(question || ''), normalizeText(answer || '')]);
+  return makeCompositeKey(normalizeText(question || ''), normalizeText(answer || ''));
 }
 
 function collectStoreDeletionsFromResolutions(
@@ -414,7 +424,7 @@ function collectStoreDeletionsFromResolutions(
   const queueLearnedDeletion = (question, id, answer) => {
     if (!answer) return;
     if (id) {
-      learnedIdsToDelete.add(JSON.stringify([id, normalizeText(answer)]));
+      learnedIdsToDelete.add(makeCompositeKey(id, normalizeText(answer)));
     }
     learnedPairsToDelete.add(resolutionPairKey(question, answer));
   };
@@ -434,10 +444,10 @@ function collectStoreDeletionsFromResolutions(
             learnedPairsToDelete.add(resolutionPairKey(item.previousQuestion, item.previousAnswer));
           }
           if (item.recordId) {
-            learnedIdsToDelete.add(JSON.stringify([item.recordId, normalizeText(item.previousAnswer)]));
+            learnedIdsToDelete.add(makeCompositeKey(item.recordId, normalizeText(item.previousAnswer)));
           }
           if (item.learnedId) {
-            learnedIdsToDelete.add(JSON.stringify([item.learnedId, normalizeText(item.previousAnswer)]));
+            learnedIdsToDelete.add(makeCompositeKey(item.learnedId, normalizeText(item.previousAnswer)));
           }
         }
         if (item.recordId) {
@@ -488,7 +498,7 @@ function filterRemainingLearnedEntries(entries, { learnedIdsToDelete, learnedPai
   if (!learnedIdsToDelete.size && !learnedPairsToDelete.size) return entries;
   return entries.filter((entry) => {
     const normalizedAnswer = normalizeText(entry.answer || '');
-    const idKey = entry.id ? JSON.stringify([entry.id, normalizedAnswer]) : '';
+    const idKey = entry.id ? makeCompositeKey(entry.id, normalizedAnswer) : '';
     const pairKey = resolutionPairKey(entry.question || '', entry.answer || '');
     return !(idKey && learnedIdsToDelete.has(idKey)) && !learnedPairsToDelete.has(pairKey);
   });
@@ -556,14 +566,6 @@ export function createKnowledgeController({
   let isExportActionBusy = false;
   let isImporting = false;
 
-  const assertValidImportFile = (file, emptyMessage, maxBytesMessage) => {
-    if (!file || typeof file.size !== 'number' || file.size <= 0) {
-      throw new Error(emptyMessage);
-    }
-    if (file.size > MAX_KNOWLEDGE_PACK_BYTES) {
-      throw new Error(maxBytesMessage);
-    }
-  };
   const applyResolutionMutations = async (resolutions, {
     importedEntries = null,
     exportedEntries = null,
@@ -588,7 +590,9 @@ export function createKnowledgeController({
     if (isImport) {
       const previousCustomById = new Map(previousCustomEntries.map((entry) => [entry.id, entry]));
       nextCustomEntries = [];
-      for (const entry of getKnowledgeOverrides(knowledgeData.qaData, importedEntries)) {
+      for (const entry of getKnowledgeOverrides(knowledgeData.qaData, importedEntries, {
+        skipValidation: true,
+      })) {
         if (customIdsToDelete.has(entry.id)) continue;
         if (
           entry?.verified === true &&
@@ -672,9 +676,7 @@ export function createKnowledgeController({
       }
       if (deletedBundledIds.length) {
         bundledAttempted = true;
-        for (const deletedId of deletedBundledIds) {
-          await deleteKnowledgeRecord(deletedId, { source: 'bundled' });
-        }
+        await deleteKnowledgeRecords(deletedBundledIds, { source: 'bundled' });
       }
       if (learnedChanged) {
         await replaceAllLearnedKnowledge(nextLearnedEntries);
@@ -727,13 +729,13 @@ export function createKnowledgeController({
     isImporting = true;
     reportExportProgress({ stage: 'import-load', processed: 0, total: 3, label: 'Đang đọc tệp JSON kiến thức...' });
     try {
-      assertValidImportFile(
-        file,
-        'Tệp JSON rỗng hoặc không có dữ liệu.',
-        'Tệp vượt quá giới hạn 32 MB.',
-      );
+      assertValidUploadFile(file, {
+        emptyMessage: 'Tệp JSON rỗng hoặc không có dữ liệu.',
+        maxBytes: MAX_KNOWLEDGE_PACK_BYTES,
+        maxBytesMessage: 'Tệp vượt quá giới hạn 32 MB.',
+      });
 
-      const importText = await file.text();
+      const importText = await readFileUtf8Text(file);
       const parsedImport = parseKnowledgeFile(importText);
       const importedEntries = parsedImport.qaData;
       reportExportProgress({ stage: 'import-verify', processed: 1, total: 3, label: 'Đang xác minh chữ ký SHA-256 dữ liệu nhập...' });
@@ -743,6 +745,12 @@ export function createKnowledgeController({
         verification.verified ? verification.resolutions : [],
         { importedEntries, includePromoted: true }
       );
+      saveFileImportBookmark(file, {
+        byteOffset: file.size,
+        recordsLoaded: importedEntries.length,
+        fileSize: file.size,
+        completed: true,
+      });
       appendBotReply(
         `Đã nhập ${importedEntries.length} mục${verification.verified ? ', đã xác minh và khôi phục quyết định xử lý xung đột' : ''} và đồng bộ kho dữ liệu cục bộ; dùng Export Backup để bảo vệ dữ liệu.`
       );
@@ -773,23 +781,24 @@ export function createKnowledgeController({
       if (!manifestFile || !dataFile) {
         throw new Error('Chọn đồng thời tệp manifest.json và tệp dữ liệu .jsonl.');
       }
-      assertValidImportFile(
-        manifestFile,
-        'Tệp manifest.json hoặc dữ liệu .jsonl đang rỗng.',
-        `Tổng dung lượng gói vượt ${MAX_KNOWLEDGE_PACK_BYTES / 1024 / 1024} MB.`,
-      );
-      assertValidImportFile(
-        dataFile,
-        'Tệp manifest.json hoặc dữ liệu .jsonl đang rỗng.',
-        `Tổng dung lượng gói vượt ${MAX_KNOWLEDGE_PACK_BYTES / 1024 / 1024} MB.`,
-      );
+      const maxPackBytesMessage = `Tổng dung lượng gói vượt ${MAX_KNOWLEDGE_PACK_BYTES / 1024 / 1024} MB.`;
+      assertValidUploadFile(manifestFile, {
+        emptyMessage: 'Tệp manifest.json hoặc dữ liệu .jsonl đang rỗng.',
+        maxBytes: MAX_KNOWLEDGE_PACK_BYTES,
+        maxBytesMessage: maxPackBytesMessage,
+      });
+      assertValidUploadFile(dataFile, {
+        emptyMessage: 'Tệp manifest.json hoặc dữ liệu .jsonl đang rỗng.',
+        maxBytes: MAX_KNOWLEDGE_PACK_BYTES,
+        maxBytesMessage: maxPackBytesMessage,
+      });
       if (manifestFile.size + dataFile.size > MAX_KNOWLEDGE_PACK_BYTES) {
-        throw new Error(`Tổng dung lượng gói vượt ${MAX_KNOWLEDGE_PACK_BYTES / 1024 / 1024} MB.`);
+        throw new Error(maxPackBytesMessage);
       }
 
       setIsDataLoading(true);
       reportExportProgress({ stage: 'pack-verify', processed: 0, total: 2, label: 'Đang kiểm tra manifest và checksum gói kiến thức...' });
-      const manifestText = await manifestFile.text();
+      const manifestText = await readFileUtf8Text(manifestFile);
       if (!manifestText.trim()) {
         throw new Error('Tệp manifest.json rỗng.');
       }
@@ -834,6 +843,14 @@ export function createKnowledgeController({
       entriesById.set(item.id, item);
     }
     customEntries.forEach((item) => {
+      const existing = entriesById.get(item.id);
+      if (existing) {
+        const existingMs = Date.parse(existing.updatedAt || '');
+        const customMs = Date.parse(item.updatedAt || '');
+        if (Number.isFinite(existingMs) && (!Number.isFinite(customMs) || existingMs >= customMs)) {
+          return;
+        }
+      }
       entriesById.set(item.id, {
         id: item.id,
         question: getRecordDisplayQuestion(item),

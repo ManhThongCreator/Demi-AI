@@ -1,4 +1,6 @@
 import {
+  hasConflictingTopicTokens,
+  isSpecificKeywordComparable,
   prepareComparableText,
   scorePreparedPair,
 } from '../engines/retrieval/chatbotEngine.js';
@@ -8,14 +10,18 @@ import {
   createAbortError,
   extractKeywords,
   getRecordDisplayQuestion,
+  getRecordSearchableText,
+  isPrimaryKeywordList,
   isSkipConflictResolution,
   isValidReviewProposal,
   isValidVersionRecord,
   normalizeRecordKeywords,
   normalizeRecordVerification,
   pickRecordVerification,
+  sanitizeWellFormedString,
   sliceTextHeadSafe,
   stampVerifiedRecord,
+  yieldToMainThread,
 } from './textNormalization.js';
 
 export const CHAT_STORAGE_KEY = 'demi_atgt_chat_history_v1';
@@ -225,12 +231,17 @@ export function mergeKnowledgeEntries(currentEntries, incomingEntries) {
   return [...merged.values()];
 }
 
-export function getKnowledgeOverrides(baseEntries, importedEntries) {
-  const validatedBase = validateKnowledgeEntries(baseEntries, KNOWLEDGE_LIMITS.maxFileEntries, { clone: false });
-  const validatedImported = validateKnowledgeEntries(importedEntries, KNOWLEDGE_LIMITS.maxFileEntries, { clone: false });
+export function getKnowledgeOverrides(baseEntries, importedEntries, { skipValidation = false } = {}) {
+  const validatedBase = skipValidation
+    ? (Array.isArray(baseEntries) ? baseEntries : [])
+    : validateKnowledgeEntries(baseEntries, KNOWLEDGE_LIMITS.maxFileEntries, { clone: false });
+  const validatedImported = skipValidation
+    ? (Array.isArray(importedEntries) ? importedEntries : [])
+    : validateKnowledgeEntries(importedEntries, KNOWLEDGE_LIMITS.maxFileEntries, { clone: false });
   const baseById = new Map();
-  for (const entry of validatedBase) {
-    baseById.set(entry.id, entry);
+  for (let index = 0; index < validatedBase.length; index += 1) {
+    const entry = validatedBase[index];
+    if (entry?.id) baseById.set(entry.id, entry);
   }
 
   return validatedImported.filter((entry) => {
@@ -606,6 +617,180 @@ export function restoreLearningSnapshot(snapshot, customStorage) {
     [LEARNING_HISTORY_KEY, JSON.stringify(snapshot.history)],
   ]);
   return writeStorageAtomically(storage, values);
+}
+
+export const KNOWLEDGE_BOOKMARK_KEY = 'demi_knowledge_browser_bookmarks_v1';
+export const FILE_IMPORT_BOOKMARK_KEY = 'demi_knowledge_file_bookmarks_v1';
+const MAX_STORED_BOOKMARKS = 30;
+
+function readBookmarkMap(storageKey, customStorage) {
+  const storage = resolveStorage(customStorage);
+  if (!storage) return {};
+  const value = safeRead(storage, storageKey, {});
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
+function writeBookmarkEntry(storageKey, entryKey, payload, customStorage) {
+  const storage = resolveStorage(customStorage);
+  if (!storage || typeof entryKey !== 'string' || !entryKey) return false;
+  const current = readBookmarkMap(storageKey, storage);
+  const next = {
+    ...current,
+    [entryKey]: {
+      ...payload,
+      updatedAt: new Date().toISOString(),
+    },
+  };
+  const keys = Object.keys(next);
+  if (keys.length > MAX_STORED_BOOKMARKS) {
+    keys.sort((left, right) => {
+      const leftTime = Date.parse(next[left]?.updatedAt || '') || 0;
+      const rightTime = Date.parse(next[right]?.updatedAt || '') || 0;
+      return leftTime - rightTime;
+    });
+    for (let index = 0; index < keys.length - MAX_STORED_BOOKMARKS; index += 1) {
+      delete next[keys[index]];
+    }
+  }
+  return safeWrite(storage, storageKey, next);
+}
+
+function deleteBookmarkEntry(storageKey, entryKey, customStorage) {
+  const storage = resolveStorage(customStorage);
+  if (!storage || typeof entryKey !== 'string' || !entryKey) return false;
+  const current = readBookmarkMap(storageKey, storage);
+  if (!Object.prototype.hasOwnProperty.call(current, entryKey)) return true;
+  delete current[entryKey];
+  if (Object.keys(current).length === 0) {
+    try {
+      storage.removeItem(storageKey);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return safeWrite(storage, storageKey, current);
+}
+
+export function listKnowledgeBookmarks(customStorage) {
+  return readBookmarkMap(KNOWLEDGE_BOOKMARK_KEY, customStorage);
+}
+
+/**
+ * @param {string} pageKey
+ * @param {Storage} [customStorage]
+ */
+export function loadKnowledgeBookmark(pageKey, customStorage) {
+  if (typeof pageKey !== 'string' || !pageKey) return null;
+  const map = readBookmarkMap(KNOWLEDGE_BOOKMARK_KEY, customStorage);
+  const bookmark = map[pageKey];
+  if (!bookmark || typeof bookmark !== 'object') return null;
+  return {
+    nextCursor: typeof bookmark.nextCursor === 'string' && bookmark.nextCursor ? bookmark.nextCursor : null,
+    hasMore: Boolean(bookmark.hasMore),
+    loadedCount: Number.isSafeInteger(bookmark.loadedCount) && bookmark.loadedCount > 0 ? bookmark.loadedCount : 0,
+    lastId: typeof bookmark.lastId === 'string' ? bookmark.lastId : null,
+    scrollTop: Number.isFinite(bookmark.scrollTop) && bookmark.scrollTop >= 0 ? bookmark.scrollTop : 0,
+    updatedAt: typeof bookmark.updatedAt === 'string' ? bookmark.updatedAt : '',
+  };
+}
+
+/**
+ * @param {string} pageKey
+ * @param {Record<string, any>} bookmark
+ * @param {Storage} [customStorage]
+ */
+export function saveKnowledgeBookmark(pageKey, bookmark, customStorage) {
+  if (!bookmark || typeof bookmark !== 'object') return false;
+  const loadedCount = Number.isSafeInteger(bookmark.loadedCount) && bookmark.loadedCount > 0
+    ? bookmark.loadedCount
+    : 0;
+  return writeBookmarkEntry(KNOWLEDGE_BOOKMARK_KEY, pageKey, {
+    nextCursor: typeof bookmark.nextCursor === 'string' && bookmark.nextCursor ? bookmark.nextCursor : null,
+    hasMore: Boolean(bookmark.hasMore),
+    loadedCount,
+    lastId: typeof bookmark.lastId === 'string' ? bookmark.lastId : null,
+    scrollTop: Number.isFinite(bookmark.scrollTop) && bookmark.scrollTop >= 0 ? Math.round(bookmark.scrollTop) : 0,
+  }, customStorage);
+}
+
+/**
+ * @param {string | null} [pageKey]
+ * @param {Storage} [customStorage]
+ */
+export function clearKnowledgeBookmark(pageKey = null, customStorage = undefined) {
+  const storage = resolveStorage(customStorage);
+  if (!storage) return false;
+  if (pageKey === null) {
+    try {
+      storage.removeItem(KNOWLEDGE_BOOKMARK_KEY);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return deleteBookmarkEntry(KNOWLEDGE_BOOKMARK_KEY, pageKey, storage);
+}
+
+export function getFileBookmarkSignature(file) {
+  if (!file || typeof file.name !== 'string' || !Number.isFinite(file.size)) return '';
+  const lastModified = Number.isFinite(file.lastModified) ? file.lastModified : 0;
+  return `${file.name}|${file.size}|${lastModified}`;
+}
+
+/**
+ * @param {string | { name: string, size: number, lastModified?: number }} file
+ * @param {Storage} [customStorage]
+ */
+export function loadFileImportBookmark(file, customStorage) {
+  const signature = typeof file === 'string' ? file : getFileBookmarkSignature(file);
+  if (!signature) return null;
+  const map = readBookmarkMap(FILE_IMPORT_BOOKMARK_KEY, customStorage);
+  const bookmark = map[signature];
+  if (!bookmark || typeof bookmark !== 'object') return null;
+  return {
+    signature,
+    byteOffset: Number.isSafeInteger(bookmark.byteOffset) && bookmark.byteOffset >= 0 ? bookmark.byteOffset : 0,
+    recordsLoaded: Number.isSafeInteger(bookmark.recordsLoaded) && bookmark.recordsLoaded >= 0 ? bookmark.recordsLoaded : 0,
+    fileSize: Number.isSafeInteger(bookmark.fileSize) && bookmark.fileSize >= 0 ? bookmark.fileSize : 0,
+    completed: Boolean(bookmark.completed),
+    updatedAt: typeof bookmark.updatedAt === 'string' ? bookmark.updatedAt : '',
+  };
+}
+
+/**
+ * @param {string | { name: string, size: number, lastModified?: number }} file
+ * @param {Record<string, any>} state
+ * @param {Storage} [customStorage]
+ */
+export function saveFileImportBookmark(file, state, customStorage) {
+  const signature = typeof file === 'string' ? file : getFileBookmarkSignature(file);
+  if (!signature || !state || typeof state !== 'object') return false;
+  return writeBookmarkEntry(FILE_IMPORT_BOOKMARK_KEY, signature, {
+    byteOffset: Number.isSafeInteger(state.byteOffset) && state.byteOffset >= 0 ? state.byteOffset : 0,
+    recordsLoaded: Number.isSafeInteger(state.recordsLoaded) && state.recordsLoaded >= 0 ? state.recordsLoaded : 0,
+    fileSize: Number.isSafeInteger(state.fileSize) && state.fileSize >= 0 ? state.fileSize : 0,
+    completed: Boolean(state.completed),
+  }, customStorage);
+}
+
+/**
+ * @param {string | { name: string, size: number, lastModified?: number } | null} [file]
+ * @param {Storage} [customStorage]
+ */
+export function clearFileImportBookmark(file = null, customStorage = undefined) {
+  const storage = resolveStorage(customStorage);
+  if (!storage) return false;
+  if (file === null) {
+    try {
+      storage.removeItem(FILE_IMPORT_BOOKMARK_KEY);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  const signature = typeof file === 'string' ? file : getFileBookmarkSignature(file);
+  return deleteBookmarkEntry(FILE_IMPORT_BOOKMARK_KEY, signature, storage);
 }
 
 function validateBackupPayload(payload) {
@@ -1359,7 +1544,7 @@ export function restoreFullBackup(payload, customStorage) {
 const SEMANTIC_DUPLICATE_THRESHOLD = 0.45;
 
 function questionText(item) {
-  return [item?.question || '', ...(Array.isArray(item?.keywords) ? item.keywords : [])].join(' ');
+  return getRecordSearchableText(item, { includeAnswer: false, includeAliases: false, includeKeywords: true });
 }
 export function semanticDuplicate(left, right) {
   const a = prepareComparableText(questionText(left));
@@ -1367,6 +1552,7 @@ export function semanticDuplicate(left, right) {
   return Boolean(
     a.normalized &&
     b.normalized &&
+    !hasConflictingTopicTokens(a, b) &&
     scorePreparedPair(a, b, SEMANTIC_DUPLICATE_THRESHOLD) >= SEMANTIC_DUPLICATE_THRESHOLD,
   );
 }
@@ -1388,10 +1574,9 @@ function createSemanticPhraseIndex(initialEntries = []) {
     seenPhraseStamp = grown;
   };
 
-  const addPhrase = (entryIndex, rawPhrase) => {
-    if (typeof rawPhrase !== 'string' || !rawPhrase.trim()) return;
-    const prepared = prepareComparableText(rawPhrase);
-    if (!prepared.normalized) return;
+  const addPhrase = (entryIndex, rawPhrase, preparedOverride = null) => {
+    const prepared = preparedOverride || (typeof rawPhrase === 'string' && rawPhrase.trim() ? prepareComparableText(rawPhrase) : null);
+    if (!prepared?.normalized) return;
     let seenForEntry = entryIndexedNormalized.get(entryIndex);
     if (!seenForEntry) {
       seenForEntry = new Set();
@@ -1424,9 +1609,19 @@ function createSemanticPhraseIndex(initialEntries = []) {
 
   const addEntry = (entry, entryIndex) => {
     if (!entry) return;
-    addPhrase(entryIndex, entry.question);
-    if (Array.isArray(entry.keywords)) {
-      for (const kw of entry.keywords) addPhrase(entryIndex, kw);
+    const primaryQuestion = getRecordDisplayQuestion(entry);
+    const preparedPrimary = primaryQuestion ? prepareComparableText(primaryQuestion) : null;
+    if (preparedPrimary?.normalized) {
+      addPhrase(entryIndex, primaryQuestion, preparedPrimary);
+    }
+    if (Array.isArray(entry.keywords) && isPrimaryKeywordList(entry.keywords)) {
+      for (const kw of entry.keywords) {
+        if (typeof kw !== 'string' || !kw.trim()) continue;
+        const preparedKw = prepareComparableText(kw);
+        if (!preparedKw.normalized) continue;
+        if (!isSpecificKeywordComparable(preparedKw, preparedPrimary)) continue;
+        addPhrase(entryIndex, kw, preparedKw);
+      }
     }
   };
 
@@ -1494,6 +1689,7 @@ function createSemanticPhraseIndex(initialEntries = []) {
 
     for (let i = 0; i < candidatePhraseIds.length; i += 1) {
       const { entryIndex, prepared } = phrases[candidatePhraseIds[i]];
+      if (hasConflictingTopicTokens(qPrepared, prepared)) continue;
       if (scorePreparedPair(qPrepared, prepared, SEMANTIC_DUPLICATE_THRESHOLD) >= SEMANTIC_DUPLICATE_THRESHOLD) {
         return { index: entryIndex, existing: entries[entryIndex] };
       }
@@ -1657,6 +1853,7 @@ function initExportReportState(baseData, learnedEntries) {
   const ids = new Map(qaData.map((item, index) => [item?.id, index]).filter(([id]) => id));
   const semanticIndex = createSemanticPhraseIndex(qaData);
   return {
+    originalCount: baseData.qaData.length,
     qaData,
     ids,
     semanticIndex,
@@ -1755,7 +1952,7 @@ function stepExportReportEntry(state, entry, learnedIndex) {
       });
       return;
     }
-    if (isVerified) {
+    if (isVerified && (match.index < state.originalCount || entryResolution === 'keep_separate')) {
       applyVerifiedExportConflict(state, {
         existingIndex: match.index,
         entry,
@@ -2078,10 +2275,6 @@ function triggerJsonBlobDownload(blob, fileName) {
   window.setTimeout(() => URL.revokeObjectURL?.(fileUrl), 60000);
 }
 
-function yieldToMainThread() {
-  return new Promise((resolve) => setTimeout(resolve, 0));
-}
-
 function hasLargeArraySubtree(value, threshold, cache = new WeakMap(), visiting = new WeakSet()) {
   if (!value || typeof value !== 'object') return false;
   if (cache.has(value)) return cache.get(value);
@@ -2160,10 +2353,17 @@ async function appendPrettyJsonParts(parts, value, indentLevel, chunkSize, subtr
   parts.push(`\n${indent}}`);
 }
 
+function ensureWellFormedJsonParts(parts) {
+  for (let index = 0; index < parts.length; index += 1) {
+    parts[index] = sanitizeWellFormedString(parts[index]);
+  }
+  return parts;
+}
+
 export async function serializeJsonBlobAsync(data, { chunkSize = 500 } = {}) {
   const parts = [];
   await appendPrettyJsonParts(parts, data, 0, chunkSize, new WeakMap());
-  return new Blob(parts, { type: 'application/json' });
+  return new Blob(ensureWellFormedJsonParts(parts), { type: 'application/json;charset=utf-8' });
 }
 
 export async function downloadJsonFileAsync(data, fileName, { chunkSize = 500 } = {}) {
@@ -2172,8 +2372,9 @@ export async function downloadJsonFileAsync(data, fileName, { chunkSize = 500 } 
 }
 
 export function downloadJsonFile(data, fileName) {
-  const file = new Blob([JSON.stringify(data, null, 2)], {
-    type: 'application/json',
+  const jsonText = sanitizeWellFormedString(JSON.stringify(data, null, 2));
+  const file = new Blob([jsonText], {
+    type: 'application/json;charset=utf-8',
   });
   triggerJsonBlobDownload(file, fileName);
 }
